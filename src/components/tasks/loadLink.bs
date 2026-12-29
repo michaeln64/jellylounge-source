@@ -1,0 +1,52 @@
+import "pkg:/components/tasks/tileContent.bs"
+import "pkg:/source/api/items.bs"
+import "pkg:/source/api/signInProblem.bs"
+import "pkg:/source/deepLink/link.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/titlePage/requests.bs"
+
+' Finds out what a link should open, if this person's server has it
+sub followLink(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    target = targetOf(connectionOf(profile), request, profile.userId)
+    target.visit = request.visit
+    m.top.linkTarget = target
+end sub
+
+' { opens } as a tile has it, { problem }, or neither when there's nothing to open
+function targetOf(connection as object, link as object, userId as string) as object
+    ' This goes through child lock, so a link can't get round it
+    answer = getAll(connection, [titlePage.itemPath(link.id, userId)])[0]
+    problem = api.problemReaching(answer.status)
+    if problem <> "" then return { problem: problem }
+    item = answer.json
+    if answer.status <> 200 or not api.isId(item?.Id) then return {}
+
+    isPicking = link.kind = LinkKind.SEASON
+    if item.Type = "Season" and api.isId(item.SeriesId)
+        isPicking = true
+        item = deepLink.episodeToShow(api.readItems(getAll(connection, [titlePage.episodesPath(item.SeriesId, item.Id, userId)])[0]))
+    else if item.Type = "Series"
+        item = episodeToPlay(connection, item.Id, userId)
+    else if item.Type = "Episode" and link.kind = LinkKind.SERIES and api.isId(item.SeriesId)
+        ' Roku's own search names a show by one of its episodes
+        nextOne = episodeToPlay(connection, item.SeriesId, userId)
+        if isValid(nextOne) then item = nextOne
+    end if
+
+    if not isValid(item) or not deepLink.canPlay(item) then return {}
+    if isPicking and item.Type = "Episode"
+        return { opens: { screen: "TitleScreen", details: { id: item.Id, kind: item.Type, title: textOrNothing(item.SeriesName), isPicking: true } } }
+    end if
+    return { opens: { screen: "PlayerScreen", details: { id: item.Id } } }
+end function
+
+' The one they're in the middle of, or the next one, or the first when nothing's next
+function episodeToPlay(connection as object, showId as string, userId as string) as dynamic
+    for each path in [titlePage.nextEpisodePath(showId, userId), titlePage.firstEpisodePath(showId, userId)]
+        episode = api.readItems(getAll(connection, [path])[0])[0]
+        if isValid(episode) then return episode
+    end for
+    return invalid
+end function

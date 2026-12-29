@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain words with a line under them: the colour of the words under the one in use, and the highlight colour under the one the remote is on.
+     Seasons are bright, and grey once they have been watched. -->
+<component name="TabButton" extends="RowButton">
+  <script type="text/brighterscript" uri="TabButton.bs" />
+  <children>
+    <Label id="label" height="40" vertAlign="center" />
+    <Rectangle id="line" height="4" translation="[0, 44]" />
+  </children>
+</component>

@@ -1,0 +1,26 @@
+' Waits for the app to close, for links and for news about memory. Everything else happens in AppScene
+sub main(launch as dynamic)
+    screen = createObject("roSGScreen")
+    port = createObject("roMessagePort")
+    screen.setMessagePort(port)
+    scene = screen.createScene("AppScene")
+    screen.show()
+    ' Any sooner, and nothing's there yet to answer the call, so it would wait for ever
+    scene@.start(deepLink.read(launch))
+
+    links = createObject("roInput")
+    links.setMessagePort(port)
+    watch = memory.watch(port)
+    while true
+        message = wait(0, port)
+        kind = type(message)
+        if kind = "roSGScreenEvent"
+            if message.isScreenClosed() then return
+        else if kind = "roInputEvent"
+            link = deepLink.read(message.getInfo())
+            if isValid(link) then scene@.openLink(link)
+        else if kind = "roAppMemoryNotificationEvent" or kind = "roDeviceInfoEvent"
+            scene@.freeMemory(memory.levelNow(watch, message.getInfo()))
+        end if
+    end while
+end sub

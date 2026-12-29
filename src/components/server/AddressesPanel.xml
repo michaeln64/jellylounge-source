@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The right side of the settings, for the addresses somebody's server can be reached at: one at home, and one for when
+     they're away. -->
+<component name="AddressesPanel" extends="TextScreen">
+  <script type="text/brighterscript" uri="AddressesPanel.bs" />
+</component>

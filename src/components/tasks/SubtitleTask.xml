@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Makes sure that subtitles from the server are there before they're shown. It can take a while, as the server may have to
+     take them out of a big film first, so this doesn't keep ServerTask from anything else. -->
+<component name="SubtitleTask" extends="Task">
+  <script type="text/brighterscript" uri="SubtitleTask.bs" />
+  <interface>
+    <!-- { authorization, tracks: [{ index, url }], seconds, isEager }, with the one that's wanted most first and
+         the length of the film. Eager is for when there's nothing to see until then -->
+    <field id="look" type="assocarray" />
+    <!-- The index of the one to show, or NO_TRACK -->
+    <field id="found" type="integer" alwaysNotify="true" />
+  </interface>
+</component>

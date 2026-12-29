@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything there is to read about an episode, over its show's page. Opened with the app's showPopUp. -->
+<component name="StoryPanel" extends="Group">
+  <script type="text/brighterscript" uri="StoryPanel.bs" />
+  <interface>
+    <!-- { title, caption, overview }, copied from the episode's tile. A field that held the tile would count as changed whenever
+         the tile did -->
+    <field id="episode" type="assocarray" onChange="onEpisodeChange" />
+    <!-- The app takes it away then -->
+    <field id="isClosed" type="boolean" />
+  </interface>
+  <children>
+    <Rectangle id="dim" width="1920" height="1080" color="#000000" opacity="0.6" />
+    <Group id="panel">
+      <Poster id="tint" uri="pkg:/images/panel.9.png" />
+      <Poster id="glow" uri="pkg:/images/panel-glow.9.png" />
+      <Label id="name" wrap="true" maxLines="2" />
+      <Label id="when" />
+      <Group id="window">
+        <Label id="story" wrap="true" lineSpacing="8" />
+      </Group>
+      <Rectangle id="track" width="4" />
+      <Rectangle id="place" width="4" />
+      <ButtonList id="buttons" />
+    </Group>
+    <Animation id="appear" duration="0.2" easeFunction="linear">
+      <FloatFieldInterpolator key="[0, 1]" keyValue="[0, 1]" fieldToInterp="panel.opacity" />
+      <FloatFieldInterpolator key="[0, 1]" keyValue="[0, 0.6]" fieldToInterp="dim.opacity" />
+    </Animation>
+    <Animation id="scroll" duration="0.3" easeFunction="outCubic">
+      <Vector2DFieldInterpolator id="scrollStory" key="[0, 1]" fieldToInterp="story.translation" />
+      <Vector2DFieldInterpolator id="scrollPlace" key="[0, 1]" fieldToInterp="place.translation" />
+    </Animation>
+  </children>
+</component>

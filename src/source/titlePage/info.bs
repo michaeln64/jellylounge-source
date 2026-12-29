@@ -1,0 +1,180 @@
+import "pkg:/source/api/items.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/facts.bs"
+import "pkg:/source/media/pictures.bs"
+import "pkg:/source/theme/text.bs"
+
+' The words and pictures at the top of a title's page.
+namespace titlePage
+
+    ' { name, subtitle, facts, overview, credits, backdrop, logo }
+    function infoFor(item as object) as object
+        info = {
+            name: item.Name,
+            subtitle: "",
+            facts: titlePage.factsOf(item, titlePage.genres(item, 2, ", ")),
+            overview: textOrNothing(item.Overview),
+            credits: titlePage.credits(item),
+            backdrop: titlePage.backdropOf(item),
+            logo: media.ownPicture(item, "Logo")
+        }
+        if not isValid(info.logo) then info.logo = media.pictureOf(item.ParentLogoItemId, "Logo", item.ParentLogoImageTag)
+        if item.Type = "Episode"
+            if isText(item.SeriesName) then info.name = item.SeriesName
+            info.subtitle = item.Name
+            number = media.episodeNumber(item)
+            if number <> "" and theme.readable(item.Name) = ""
+                info.subtitle = number
+            else if number <> ""
+                info.subtitle = number + "  ·  " + item.Name
+            end if
+            info.credits = []
+        end if
+        return info
+    end function
+
+    ' An episode has its show's
+    function backdropOf(item as object) as dynamic
+        own = media.backdrop(item.Id, item.BackdropImageTags)
+        if item.Type <> "Episode" then return own
+        picture = media.backdrop(item.ParentBackdropItemId, item.ParentBackdropImageTags)
+        if not isValid(picture) then picture = own
+        if not isValid(picture) then picture = media.ownPicture(item, "Primary")
+        return picture
+    end function
+
+    ' A collection says how much is in it, and borrows its newest title's picture if it needs one.
+    ' Its titles come oldest first, and a huge one's newest aren't among them.
+    function collectionInfo(item as object, inside as object, total = invalid as dynamic) as object
+        info = titlePage.infoFor(item)
+        dates = []
+        for each one in inside
+            if isWhole(one.ProductionYear) then dates.push(one.ProductionYear)
+            picture = media.backdrop(one.Id, one.BackdropImageTags)
+            if isValid(picture) and not isText(item.BackdropImageTags?[0]) then info.backdrop = picture
+        end for
+        dates.sort()
+        if not isWhole(total) or total < inside.count() then total = inside.count()
+        range = ""
+        if dates.count() > 0 and total = inside.count() then range = titlePage.yearRange(dates[0].toStr(), dates.peek().toStr())
+        info.facts.words = media.newFacts([tr("Collection"), media.counted(total, tr("1 title"), tr("{0} titles")), range]).words
+        return info
+    end function
+
+    ' Somebody's picture is a small portrait, so the best rated thing they're in goes behind it
+    function personInfo(item as object, titles as object) as object
+        info = titlePage.infoFor(item)
+        info.photo = media.ownPicture(item, "Primary")
+        born = left(textOrNothing(item.PremiereDate), 4)
+        died = left(textOrNothing(item.EndDate), 4)
+        dates = ""
+        if born <> "" and died <> "" then dates = titlePage.yearRange(born, died)
+        if born <> "" and died = "" then dates = theme.fillIn(tr("Born {0}"), born)
+        place = ""
+        if type(item.ProductionLocations) = "roArray" then place = textOrNothing(item.ProductionLocations[0])
+        info.facts = media.newFacts([dates, place])
+
+        best = -1
+        for each title in titles
+            picture = media.backdrop(title.Id, title.BackdropImageTags)
+            rating = 0
+            if isNumber(title.CommunityRating) then rating = title.CommunityRating
+            if isValid(picture) and rating > best
+                best = rating
+                info.backdrop = picture
+            end if
+        end for
+        return info
+    end function
+
+    function factsOf(item as object, kinds = "" as string) as object
+        facts = media.newFacts([titlePage.years(item), media.lengthOf(item), kinds], textOrNothing(item.OfficialRating))
+        facts.stars = media.starsOf(item)
+        facts.quality = titlePage.quality(item)
+        return facts
+    end function
+
+    function years(item as object) as string
+        first = media.yearOf(item)
+        if item.Type <> "Series" or first = "" then return first
+        if textOrNothing(item.Status) = "Continuing" then return titlePage.yearRange(first, tr("Present"))
+        return titlePage.yearRange(first, left(textOrNothing(item.EndDate), 4))
+    end function
+
+    function yearRange(first as string, last as string) as string
+        if last = "" or last = first then return first
+        return first + chr(8211) + last
+    end function
+
+    function genres(item as object, most as integer, between as string) as string
+        names = []
+        if type(item.Genres) <> "roArray" then return ""
+        for each genre in item.Genres
+            if isText(genre) and names.count() < most then names.push(genre)
+        end for
+        return names.join(between)
+    end function
+
+    ' 4K, HDR and surround sound, from the file's own tracks.
+    function quality(item as object) as object
+        if type(item.MediaStreams) <> "roArray" then return []
+        picture = ""
+        range = ""
+        channels = 0
+        subtitles = ""
+        for each track in item.MediaStreams
+            if track.Type = "Video" and picture = ""
+                if isWhole(track.Width) and track.Width >= 1200 then picture = "HD"
+                if isWhole(track.Width) and track.Width >= 3200 then picture = "4K"
+                range = titlePage.rangeOf(textOrNothing(track.VideoRangeType))
+            else if track.Type = "Audio"
+                if isWhole(track.Channels) and track.Channels > channels then channels = track.Channels
+            else if track.Type = "Subtitle"
+                subtitles = tr("Subtitles")
+            end if
+        end for
+
+        sound = ""
+        if channels >= 6 then sound = "5.1"
+        if channels >= 8 then sound = "7.1"
+        known = []
+        for each fact in [picture, range, sound, subtitles]
+            if fact <> "" then known.push(fact)
+        end for
+        return known
+    end function
+
+    function rangeOf(rangeType as string) as string
+        if rangeType.inStr("DOVI") >= 0 then return "Dolby Vision"
+        if rangeType.inStr("HDR") >= 0 or rangeType.inStr("HLG") >= 0 then return "HDR"
+        return ""
+    end function
+
+    ' [{ job, names }], such as "Directed by" and who did
+    function credits(item as object) as object
+        wanted = [{ job: tr("Starring"), names: titlePage.namesOf(item, "Actor") }]
+        if item.Type = "Series"
+            wanted.push({ job: tr("Created by"), names: titlePage.namesOf(item, "Creator") })
+        else
+            wanted.push({ job: tr("Directed by"), names: titlePage.namesOf(item, "Director") })
+        end if
+        known = []
+        for each credit in wanted
+            if credit.names <> "" then known.push(credit)
+        end for
+        return known
+    end function
+
+    function namesOf(item as object, job as string) as string
+        names = []
+        for each person in titlePage.people(item)
+            if person.Type = job and names.count() < 4 then names.push(person.Name)
+        end for
+        return names.join(", ")
+    end function
+
+    function people(item as object) as object
+        return api.readItems({ json: { Items: item.People } })
+    end function
+
+end namespace

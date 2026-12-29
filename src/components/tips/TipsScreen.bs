@@ -1,0 +1,67 @@
+import "pkg:/source/playback/legacyAudio.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+import "pkg:/source/tips/firstTips.bs"
+import "pkg:/source/website.bs"
+
+const TIPS_TOP = 224
+const TIP_GAP = 28
+const ICON_SIZE = 72
+const WORDS_LEFT = 120
+const WORDS_WIDTH = 1180
+
+sub init()
+    m.look = theme.builtIn()
+    m.heading = m.top.findNode("heading")
+    m.tips = m.top.findNode("tips")
+    m.done = m.top.findNode("done")
+    theme.styleText(m.heading, m.look.textSizes.display, m.look.colors.text, Weight.LIGHT)
+    m.heading.translation = [m.look.margins.side, m.look.margins.top + 40]
+    m.tips.translation = [m.look.margins.side, TIPS_TOP]
+    m.done.buttons = [{ id: "done", title: tr("Got it") }]
+    m.done.observeField("pressed", "goBack")
+    card = m.top.findNode("website")
+    card.translation = [1920 - m.look.margins.side - card.width, TIPS_TOP]
+    card.code = { picture: "qr-website", words: tr("Scan for help and more"), address: Website.HOME }
+end sub
+
+sub onDetailsChange()
+    theme.write(m.heading, theme.capitals(theme.fillIn(tr("Welcome, {0}"), m.top.details.profile.userName)))
+    isLegacyAudioOffered = playback.canSendDolby(createObject("roDeviceInfo")) and not playback.isLegacyAudioOn()
+    spoken = m.heading.text
+    list = tips.firstTips(isLegacyAudioOffered)
+    top = 0
+    for each tip in list
+        top += addTip(tip, top) + TIP_GAP
+        spoken += `. ${tip.title}. ${tip.words}`
+    end for
+    spoken += `. ${theme.fillIn(tr("There's help and more about the app at {0}"), Website.HOME)}`
+    m.done.translation = [m.look.margins.side, TIPS_TOP + top + 8]
+    createObject("roAudioGuide").say(spoken, false, true)
+    m.top.isReady = true
+end sub
+
+' Gives back how tall it is, as some take two lines
+function addTip(tip as object, top as integer) as float
+    icon = m.tips.createChild("Poster")
+    icon.update({
+        uri: `pkg:/images/${tip.icon}.png`,
+        width: ICON_SIZE,
+        height: ICON_SIZE,
+        blendColor: m.look.colors.accent,
+        translation: [0, top + 8]
+    })
+    title = m.tips.createChild("Label")
+    theme.styleText(title, m.look.textSizes.heading, m.look.colors.text, Weight.SEMI_BOLD)
+    title.translation = [WORDS_LEFT, top]
+    theme.write(title, tip.title)
+    words = m.tips.createChild("Label")
+    theme.styleText(words, m.look.textSizes.body, m.look.colors.softText)
+    words.update({ width: WORDS_WIDTH, wrap: true, lineSpacing: 8, translation: [WORDS_LEFT, top + 54] })
+    theme.write(words, tip.words)
+    return 54 + words.boundingRect().height
+end function
+
+sub focusFirst()
+    m.done.setFocus(true)
+end sub

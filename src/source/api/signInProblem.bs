@@ -1,0 +1,23 @@
+enum SignInProblem
+    WRONG_PASSWORD = "wrongPassword"
+    REFUSED = "refused"
+    CODES_OFF = "codesOff"
+    UNREACHABLE = "unreachable"
+    ENDED = "ended"
+    NO_ROOM = "noRoom"
+    WRONG_PIN = "wrongPin"
+    TOO_MANY_PINS = "tooManyPins"
+    NO_PASSWORD = "noPassword"
+end enum
+
+namespace api
+
+    ' What an answer to somebody who's signed in says about getting through: their sign-in has ended, or nothing reached Jellyfin.
+    ' Empty for any other answer, also when the server doesn't have what was asked for
+    function problemReaching(status as integer) as string
+        if status = 401 then return SignInProblem.ENDED
+        if status <= 0 or status >= 502 then return SignInProblem.UNREACHABLE
+        return ""
+    end function
+
+end namespace

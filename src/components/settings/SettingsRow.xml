@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One line on the Settings page. The button is { id, icon, title, words }, and one that can be on or
+     off also has its state. One that removes something also has askAgain,
+     which are the words to show once it's been pressed. It turns red, and only a second press counts. -->
+<component name="SettingsRow" extends="RowButton">
+  <script type="text/brighterscript" uri="SettingsRow.bs" />
+  <interface>
+    <field id="isSure" type="boolean" onChange="draw" />
+  </interface>
+  <children>
+    <Poster id="back" uri="pkg:/images/row.9.png" />
+    <Poster id="ring" uri="pkg:/images/ring.9.png" />
+    <Poster id="icon" />
+    <Label id="title" />
+    <Label id="arrow" text="›" />
+  </children>
+</component>

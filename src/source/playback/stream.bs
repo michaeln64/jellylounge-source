@@ -1,0 +1,173 @@
+import "pkg:/source/api/address.bs"
+import "pkg:/source/api/items.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/playback/ticks.bs"
+
+enum PlayMethod
+    DIRECT = "DirectPlay"
+    COPIED = "DirectStream"
+    CONVERTED = "Transcode"
+end enum
+
+' Where the server says to get a title from.
+namespace playback
+
+    ' A little before where somebody stopped, to pick up the thread
+    const SECONDS_BEFORE = 4
+    ' Roku loads a conversion in pieces of a few seconds, and won't play one that's bigger than its buffer. A Streaming Stick 4K
+    ' has room for 31 MB
+    const MOST_BITS_CONVERTED = 30000000
+    ' A sheet of small pictures is loaded no bigger than this
+    const SHEET_WIDTH = 1920
+    const SHEET_HEIGHT = 1080
+
+    ' The choice is { sourceId, audio, drawn, isConverted }. Drawn are the subtitles that have to be part of the picture. Asking
+    ' for others can make the server convert the whole film just to draw those too
+    function infoRequest(userId as string, profile as object, choice as object) as object
+        mostBits = profile["MaxStreamingBitrate"]
+        if choice.isConverted then mostBits = playback.MOST_BITS_CONVERTED
+        return {
+            "UserId": userId,
+            "MediaSourceId": choice.sourceId,
+            "AudioStreamIndex": choice.audio,
+            "SubtitleStreamIndex": choice.drawn,
+            "MaxStreamingBitrate": mostBits,
+            "EnableDirectPlay": not choice.isConverted,
+            "EnableDirectStream": true,
+            "EnableTranscoding": true,
+            "AllowVideoStreamCopy": not choice.isConverted,
+            "AllowAudioStreamCopy": not choice.isConverted,
+            "AutoOpenLiveStream": true,
+            "DeviceProfile": profile
+        }
+    end function
+
+    ' { url, format, method }, or invalid when the server has no way to send it. Addresses never have the token in them, as
+    ' Roku can put those in its logs. It goes in a header
+    function streamOf(source as object, itemId as string, sessionId as string, connection as object) as dynamic
+        if source.SupportsDirectPlay = true
+            path = api.withQuery(`/Videos/${itemId}/stream`, {
+                static: "true",
+                mediaSourceId: textOrNothing(source.Id),
+                playSessionId: sessionId,
+                deviceId: connection.deviceId
+            })
+            return { url: connection.server + path, format: playback.formatOf(source.Container), method: PlayMethod.DIRECT }
+        end if
+        url = playback.onServer(source.TranscodingUrl, connection.server)
+        if url = "" then return invalid
+        method = PlayMethod.CONVERTED
+        if source.SupportsDirectStream = true then method = PlayMethod.COPIED
+        return { url: url, format: "hls", method: method }
+    end function
+
+    ' After a skip in a conversion, Roku can go by the server's list of pieces, and that can be two seconds out from the picture.
+    ' Words then come late until it starts again. Ones that are part of the picture can't
+    function needsFreshStart(method as string, subtitles as dynamic) as boolean
+        return method <> PlayMethod.DIRECT and isValid(subtitles) and not subtitles.isPicture
+    end function
+
+    ' The full address of something on the server, without a token. Empty for one that's anywhere else
+    function onServer(path as dynamic, server as string) as string
+        if not isText(path) then return ""
+        url = path
+        if left(path, 1) = "/" then url = server + path
+        if not address.isOnServer(url, server) then return ""
+        return playback.withoutToken(url)
+    end function
+
+    function withoutToken(url as string) as string
+        parts = url.split("?")
+        if parts.count() < 2 then return url
+        kept = []
+        for each pair in parts[1].split("&")
+            name = lcase(pair.split("=")[0])
+            if name <> "apikey" and name <> "api_key" and pair <> "" then kept.push(pair)
+        end for
+        if kept.count() = 0 then return parts[0]
+        return `${parts[0]}?${kept.join("&")}`
+    end function
+
+    function formatOf(container as dynamic) as string
+        names = lcase(textOrNothing(container))
+        if instr(1, names, "mkv") > 0 or instr(1, names, "matroska") > 0 or instr(1, names, "webm") > 0 then return "mkv"
+        if names = "ts" or names = "mpegts" then return "ts"
+        return "mp4"
+    end function
+
+    ' Every MKV starts with the same four bytes. Something else with that name makes Roku close the whole app when there are subtitles
+    ' with it. True as well when nobody could tell
+    function startsAsMkv(bytes as dynamic) as boolean
+        if not isValid(bytes) then return true
+        if bytes.count() < 4 then return false
+        return bytes[0] = 26 and bytes[1] = 69 and bytes[2] = 223 and bytes[3] = 163
+    end function
+
+    function resumeAt(item as object) as integer
+        ticks = item.UserData?.PlaybackPositionTicks
+        if not isNumber(ticks) then return 0
+        seconds = playback.ticksToSeconds(ticks) - playback.SECONDS_BEFORE
+        if seconds < 0 then return 0
+        return seconds
+    end function
+
+    function lengthOf(item as object) as integer
+        if not isNumber(item.RunTimeTicks) then return 0
+        return playback.ticksToSeconds(item.RunTimeTicks)
+    end function
+
+    ' The small pictures for finding a place in a film, many to a sheet: { width, height, across, down, count, seconds }.
+    ' Invalid when the server hasn't made any
+    function sheetsOf(item as object, sourceId as string) as dynamic
+        sizes = item.Trickplay?[sourceId]
+        if type(sizes) <> "roAssociativeArray" then return invalid
+        best = invalid
+        for each name in sizes
+            size = sizes[name]
+            if isWhole(size?.Width) and isWhole(size.Height) and isWhole(size.TileWidth) and isWhole(size.TileHeight) and isWhole(size.ThumbnailCount) and isWhole(size.Interval)
+                if size.Interval > 0 and size.Width > 0 and size.Height > 0 and size.TileWidth > 0 and size.TileHeight > 0 and (not isValid(best) or size.Width < best.width)
+                    best = { width: size.Width, height: size.Height, across: size.TileWidth, down: size.TileHeight, count: size.ThumbnailCount, seconds: size.Interval / 1000 }
+                end if
+            end if
+        end for
+        return best
+    end function
+
+    ' { sheet, column, row } of the picture for a moment
+    function pictureAt(sheets as object, seconds as integer) as object
+        number = int(seconds / sheets.seconds)
+        if number >= sheets.count then number = sheets.count - 1
+        if number < 0 then number = 0
+        aSheet = sheets.across * sheets.down
+        within = number mod aSheet
+        return { sheet: number \ aSheet, column: within mod sheets.across, row: within \ sheets.across }
+    end function
+
+    ' The sheet for a moment, and past the middle of it also the next one that way, so that it's there in time. Direction is 1 or -1
+    function sheetsNear(sheets as object, seconds as integer, direction as integer) as object
+        spot = playback.pictureAt(sheets, seconds)
+        nearby = spot.sheet + direction
+        last = (sheets.count - 1) \ (sheets.across * sheets.down)
+        isPastMiddle = spot.row * 2 >= sheets.down
+        if direction < 0 then isPastMiddle = not isPastMiddle
+        if not isPastMiddle or nearby < 0 or nearby > last then return [spot.sheet]
+        return [spot.sheet, nearby]
+    end function
+
+    ' The size to load a sheet at, as [width, height], from the size it's drawn at. It keeps its shape, and both sides are even.
+    ' A sheet as it comes is far too big for the memory of a small Roku, and one of tall pictures is tall as well as wide
+    function sheetLoadSize(drawnWidth as integer, drawnHeight as integer) as object
+        scale = playback.SHEET_WIDTH / drawnWidth
+        if drawnHeight * scale > playback.SHEET_HEIGHT then scale = playback.SHEET_HEIGHT / drawnHeight
+        return [cint(drawnWidth * scale / 2) * 2, cint(drawnHeight * scale / 2) * 2]
+    end function
+
+    ' 1:02:09, or 2:09 for something shorter than an hour
+    function clock(seconds as integer) as string
+        minutes = (seconds \ 60) mod 60
+        words = `${minutes}:${right("0" + (seconds mod 60).toStr(), 2)}`
+        if seconds < 3600 then return words
+        return `${seconds \ 3600}:${right("0" + words, 5)}`
+    end function
+
+end namespace

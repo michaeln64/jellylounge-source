@@ -1,0 +1,67 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const WIDTH = 760
+const INSET = 52
+' Roku draws the focus this much wider than the button
+const FOCUS_EXTRA = 56
+const BUTTON_HEIGHT = 72
+const GAPS = 52
+' Milliseconds. A notice can open by itself while somebody is pressing keys that were meant for the page
+const TOO_SOON = 500
+
+sub init()
+    look = theme.builtIn()
+    for each id in ["dim", "panel", "tint", "glow", "column", "title", "words", "buttons", "appear"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.dim.color = look.colors.shade
+    m.tint.blendColor = look.colors.dialogPanel
+    ' upTime counts in steps of half a second or more once a Roku has been on for weeks
+    m.sinceOpened = createObject("roTimespan")
+    theme.styleText(m.title, look.textSizes.heading, look.colors.text, Weight.SEMI_BOLD)
+    theme.styleText(m.words, look.textSizes.body, look.colors.softText)
+    inner = WIDTH - INSET * 2
+    m.title.width = inner
+    m.words.width = inner
+    m.buttons.itemSize = [inner - FOCUS_EXTRA, BUTTON_HEIGHT]
+    m.column.translation = [INSET, INSET]
+    m.audioGuide = createObject("roAudioGuide")
+
+    m.buttons.observeField("pressed", "onPressed")
+    m.top.observeField("focusedChild", "onFocusChange")
+end sub
+
+sub onNoticeChange()
+    notice = m.top.notice
+    m.sinceOpened.mark()
+    theme.write(m.title, notice.title)
+    theme.write(m.words, notice.words)
+    m.buttons.buttons = [{ id: "close", title: tr("Close") }]
+
+    height = INSET * 2 + m.title.boundingRect().height + m.words.boundingRect().height + GAPS + BUTTON_HEIGHT
+    for each picture in [m.tint, m.glow]
+        picture.update({ width: WIDTH, height: height })
+    end for
+    m.panel.translation = [(1920 - WIDTH) / 2, (1080 - height) / 2]
+    m.appear.control = "start"
+    m.audioGuide.say(`${notice.title}. ${notice.words}`, true, true)
+end sub
+
+sub onFocusChange()
+    if m.top.hasFocus() then m.buttons.setFocus(true)
+end sub
+
+sub onPressed()
+    close()
+end sub
+
+sub close()
+    if m.sinceOpened.totalMilliseconds() >= TOO_SOON then m.top.isClosed = true
+end sub
+
+' The page underneath has its own use for the other keys
+function onKeyEvent(key as string, press as boolean) as boolean
+    if key = "back" and press then close()
+    return true
+end function

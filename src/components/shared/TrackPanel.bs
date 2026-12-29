@@ -1,0 +1,50 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const WIDTH = 720
+
+sub init()
+    look = theme.builtIn()
+    for each id in ["back", "heading", "list"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.top.translation = [1920 - WIDTH, 0]
+    m.back.update({ width: WIDTH, height: 1080, color: look.colors.sidePanel })
+    m.top.findNode("glow").width = WIDTH
+    theme.styleText(m.heading, look.textSizes.heading, look.colors.text, Weight.BOLD)
+    m.heading.translation = [48, look.margins.top]
+    m.list.translation = [48, 134]
+    m.audioGuide = createObject("roAudioGuide")
+    m.list.observeField("itemFocused", "speak")
+    m.list.observeField("itemSelected", "onPressed")
+    m.top.observeField("focusedChild", "onFocusChange")
+end sub
+
+sub onTracksChange()
+    tracks = m.top.tracks
+    theme.write(m.heading, tracks.title)
+    content = createObject("roSGNode", "ContentNode")
+    chosen = 0
+    for i = 0 to tracks.lines.count() - 1
+        line = tracks.lines[i]
+        isChosen = line.index = tracks.chosen
+        if isChosen then chosen = i
+        content.createChild("ContentNode").update({ title: line.title, note: line.note, isChosen: isChosen }, true)
+    end for
+    m.list.content = content
+    m.list.jumpToItem = chosen
+end sub
+
+sub onFocusChange()
+    if m.top.hasFocus() then m.list.setFocus(true)
+end sub
+
+sub speak()
+    line = m.list.content.getChild(m.list.itemFocused)
+    if m.top.visible and isValid(line) then m.audioGuide.say(`${line.title}. ${line.note}`, true, true)
+end sub
+
+sub onPressed()
+    m.top.chosen = m.top.tracks.lines[m.list.itemSelected].index
+end sub

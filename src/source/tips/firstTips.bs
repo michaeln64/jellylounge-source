@@ -1,0 +1,38 @@
+' What somebody new gets told, as nothing on the pages themselves says it.
+namespace tips
+
+    ' Each is { icon, title, words }. Legacy audio is only in the settings of a Roku whose TV says it can play Dolby
+    function firstTips(isLegacyAudioOffered as boolean) as object
+        list = [
+            {
+                icon: "star",
+                title: tr("Find search and your account"),
+                words: tr("Press the star button on your home screen to search, then again for your account and settings.")
+            },
+            {
+                icon: "icon-rows",
+                title: tr("Choose what's on your home screen"),
+                words: tr("It starts with your libraries, your collections and some networks. To pick the ones you want to see, go to your account and settings, and look under Home screen.")
+            },
+            {
+                icon: "icon-tick",
+                title: tr("Mark something as watched"),
+                words: tr("Hold OK on a film, a show or an episode. Hold it again to take the mark off.")
+            },
+            {
+                icon: "icon-child",
+                title: tr("If children use this Roku"),
+                words: tr("Turn on child lock in their profile's settings, and put a PIN on each of the other profiles. If you forget a PIN, press the star button when you're asked for it, then sign in again.")
+            }
+        ]
+        if isLegacyAudioOffered
+            list.push({
+                icon: "icon-audio",
+                title: tr("If there's no sound, or you can't hear the voices"),
+                words: tr("Turn on Legacy audio. It's in your account and settings, under Playback.")
+            })
+        end if
+        return list
+    end function
+
+end namespace

@@ -1,0 +1,46 @@
+import "pkg:/source/playback/languages.bs"
+import "pkg:/source/playback/tracks.bs"
+
+' What somebody can choose for the sound and subtitles that films start with: [{ id, title, note }].
+namespace settings
+
+    function audioChoices() as object
+        choices = [
+            { id: SoundWish.SERVER, title: tr("Same as on the website"), note: tr("Your Jellyfin account's own setting") },
+            { id: SoundWish.ORIGINAL, title: tr("Original language"), note: tr("Japanese for a film from Japan, for example") }
+        ]
+        choices.append(settings.languageChoices())
+        return choices
+    end function
+
+    function subtitleChoices() as object
+        choices = [
+            { id: SubtitleWish.SERVER, title: tr("Same as on the website"), note: tr("Your Jellyfin account's own setting") },
+            { id: SubtitleWish.NONE, title: tr("Off"), note: "" }
+        ]
+        choices.append(settings.languageChoices())
+        return choices
+    end function
+
+    function languageChoices() as object
+        choices = []
+        for each language in playback.languages()
+            choices.push({ id: language.id, title: language.title, note: "" })
+        end for
+        return choices
+    end function
+
+    ' Said in a few words at the end of a line
+    function choiceTitle(choices as object, id as string) as string
+        if id = "" then return tr("As on the website")
+        for each choice in choices
+            if choice.id = id then return choice.title
+        end for
+        return ""
+    end function
+
+    function isLanguage(id as string) as boolean
+        return playback.languageTitle(id) <> ""
+    end function
+
+end namespace

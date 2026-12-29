@@ -1,0 +1,8 @@
+' Opens a page from the menu: a library, or the networks. For screens that have m.profile.
+sub openLibrary(library as object)
+    if library.kind = "Networks"
+        openScreen("NetworksScreen", { profile: m.profile, title: library.title })
+    else
+        openScreen("BrowseScreen", { profile: m.profile, title: library.title, libraryId: library.id, kind: library.kind })
+    end if
+end sub

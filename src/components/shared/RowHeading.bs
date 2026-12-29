@@ -1,0 +1,22 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const PADDING = 24
+
+sub init()
+    look = theme.builtIn()
+    m.back = m.top.findNode("back")
+    m.edge = m.top.findNode("edge")
+    m.label = m.top.findNode("label")
+    m.back.blendColor = look.colors.glass
+    theme.styleText(m.label, look.textSizes.facts, look.colors.text, Weight.MEDIUM)
+end sub
+
+sub onContentChange()
+    if not isValid(m.top.content) then return
+    theme.write(m.label, m.top.content.title)
+    width = m.label.boundingRect().width + PADDING * 2
+    m.back.width = width
+    m.edge.width = width
+end sub

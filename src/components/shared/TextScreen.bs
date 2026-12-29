@@ -1,0 +1,37 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+sub init()
+    look = theme.builtIn()
+    m.heading = m.top.findNode("heading")
+    m.words = m.top.findNode("words")
+    m.buttonList = m.top.findNode("buttonList")
+    m.audioGuide = createObject("roAudioGuide")
+    m.hasLightHeading = false
+
+    theme.styleText(m.heading, look.textSizes.title, look.colors.text, Weight.SEMI_BOLD)
+    theme.styleText(m.words, look.textSizes.body, look.colors.secondaryText)
+    m.top.findNode("column").translation = [look.margins.side, 200]
+
+    m.top.observeField("isBusy", "onBusyChange")
+    m.buttonList.observeField("pressed", "onButtonPressed")
+end sub
+
+sub show(heading as string, words as string, buttons as object)
+    setBusy(false)
+    shown = heading
+    if m.hasLightHeading then shown = theme.capitals(heading)
+    theme.write(m.heading, shown)
+    theme.write(m.words, words)
+    m.buttonList.buttons = buttons
+    m.audioGuide.say(`${heading}. ${words}`, false, true)
+end sub
+
+' Buttons do nothing until the answer arrives
+sub onBusyChange()
+    m.buttonList.isPaused = m.top.isBusy
+end sub
+
+sub onFocusedChildChange()
+    if m.top.hasFocus() then m.buttonList.setFocus(true)
+end sub

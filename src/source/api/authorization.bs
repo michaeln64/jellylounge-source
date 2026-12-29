@@ -1,0 +1,20 @@
+namespace api
+
+    ' The value of the Authorization header. Jellyfin decodes each part, and a quote or a space
+    ' in somebody's Roku name would otherwise break its reader.
+    function authorization(app as object, deviceId as string, token = "" as string) as string
+        parts = [
+            headerPart("Client", app.name),
+            headerPart("Device", app.device),
+            headerPart("DeviceId", deviceId),
+            headerPart("Version", app.version)
+        ]
+        if token <> "" then parts.push(headerPart("Token", token))
+        return "MediaBrowser " + parts.join(", ")
+    end function
+
+    function headerPart(name as string, value as string) as string
+        return `${name}="${value.encodeUriComponent()}"`
+    end function
+
+end namespace

@@ -1,0 +1,61 @@
+import "pkg:/source/isValid.bs"
+
+' Addresses for asking a Jellyfin server about its titles and their pictures.
+namespace api
+
+    function withQuery(path as string, query as object) as string
+        parts = []
+        for each name in query
+            parts.push(`${name}=${query[name].toStr().encodeUriComponent()}`)
+        end for
+        return `${path}?${parts.join("&")}`
+    end function
+
+    ' Asks for the exact size it's drawn at, because a picture's size is what fills a Roku's memory.
+    ' JPEG is asked for by name, or a server may send a much slower PNG.
+    function pictureUrl(server as string, picture as object, size as object) as string
+        ' Written out, because a page has hundreds of these and withQuery takes much longer
+        return `${server}/Items/${picture.id}/Images/${picture.kind}?tag=${picture.tag.encodeUriComponent()}&fillWidth=${size[0]}&fillHeight=${size[1]}&quality=82&format=Jpg`
+    end function
+
+    ' A title drawn as a picture. It keeps its own shape, and PNG keeps the see-through parts
+    function logoUrl(server as string, picture as object, size as object) as string
+        return server + api.withQuery(`/Items/${picture.id}/Images/${picture.kind}`, {
+            tag: picture.tag,
+            maxWidth: size[0],
+            maxHeight: size[1],
+            format: "Png"
+        })
+    end function
+
+    ' Somebody's own picture. Nothing when they haven't chosen one
+    function userPictureUrl(server as string, userId as string, tag as string, size as object) as string
+        if tag = "" or not api.isId(userId) then return ""
+        return server + api.withQuery(`/Users/${userId}/Images/Primary`, {
+            tag: tag,
+            fillWidth: size[0],
+            fillHeight: size[1],
+            quality: 90,
+            format: "Jpg"
+        })
+    end function
+
+    function isId(value as dynamic) as boolean
+        ' Kept, because every title and picture goes through here
+        if not isValid(m.idPattern) then m.idPattern = createObject("roRegex", "^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$", "i")
+        ' The length counts as well, because $ also matches just before a line break at the end
+        return isText(value) and (len(value) = 32 or len(value) = 36) and m.idPattern.isMatch(value)
+    end function
+
+    ' The titles in an answer, leaving out anything too broken to show
+    function readItems(answer as object) as object
+        items = []
+        listed = answer.json?.Items
+        if type(listed) <> "roArray" then return items
+        for each item in listed
+            if type(item) = "roAssociativeArray" and api.isId(item.Id) and isText(item.Name) then items.push(item)
+        end for
+        return items
+    end function
+
+end namespace

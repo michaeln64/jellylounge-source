@@ -1,0 +1,111 @@
+import "pkg:/source/isValid.bs"
+
+namespace address
+
+    ' Splits a server address into its parts. Gives invalid for anything that isn't a plain http
+    ' or https address, including one with a user name in it.
+    function parse(text as string) as dynamic
+        pattern = createObject("roRegex", "^(?:(https?)://)?(\[[0-9a-f:]+\]|[a-z0-9._-]+)(?::(\d{1,5}))?(/[^?#\s]*)?(?:[?#].*)?$", "i")
+        found = pattern.match(text.trim())
+        if found.count() = 0 then return invalid
+
+        parts = {
+            scheme: lcase(found[1] ?? ""),
+            host: lcase(found[2]),
+            port: (found[3] ?? "").toInt(),
+            path: withoutWebPage(found[4] ?? "")
+        }
+        if parts.port > 65535 then return invalid
+        return parts
+    end function
+
+    ' People copy the address of Jellyfin's home page, but the server is the part before /web
+    function withoutWebPage(path as string) as string
+        return createObject("roRegex", "(/web(/.*)?|/+)$", "i").replace(path, "")
+    end function
+
+    function toText(parts as object) as string
+        text = `${parts.scheme}://${parts.host}`
+        if parts.port <> 0 and parts.port <> usualPort(parts.scheme) then text += `:${parts.port}`
+        return text + parts.path
+    end function
+
+    function usualPort(scheme as string) as integer
+        if scheme = "https" then return 443
+        return 80
+    end function
+
+    ' Every address worth trying for what a person typed, best first.
+    function possible(typed as string) as object
+        parts = address.parse(typed)
+        if not isValid(parts) then return []
+
+        choices = []
+        if parts.scheme <> "http" then choices.append(withPorts(parts, "https", [443, 8920]))
+        if parts.scheme <> "https" then choices.append(withPorts(parts, "http", [8096, 80]))
+        return choices
+    end function
+
+    function withPorts(parts as object, scheme as string, ports as object) as object
+        if parts.port <> 0 then ports = [parts.port]
+        addresses = []
+        for each port in ports
+            addresses.push(address.toText({ scheme: scheme, host: parts.host, port: port, path: parts.path }))
+        end for
+        return addresses
+    end function
+
+    ' Whether a request may carry the token that belongs to this server.
+    function isOnServer(url as string, server as string) as boolean
+        target = address.parse(url)
+        trusted = address.parse(server)
+        if not isValid(target) or not isValid(trusted) then return false
+        if target.scheme = "" or target.scheme <> trusted.scheme or target.host <> trusted.host then return false
+        return effectivePort(target) = effectivePort(trusted)
+    end function
+
+    function effectivePort(parts as object) as integer
+        if parts.port <> 0 then return parts.port
+        return usualPort(parts.scheme)
+    end function
+
+    function isEncrypted(server as string) as boolean
+        return left(server, 8) = "https://"
+    end function
+
+    ' Whether an address stays inside someone's home network.
+    function isAtHome(server as string) as boolean
+        parts = address.parse(server)
+        if not isValid(parts) then return false
+        if parts.host.instr(".") = -1 and left(parts.host, 1) <> "[" then return true
+
+        homeNames = "\.(local|lan|home|internal|home\.arpa)$"
+        homeNumbers = "^(10|127|192\.168|169\.254|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(\.\d{1,3}){1,3}$"
+        homeSix = "^\[(::1|f[cd][0-9a-f]{2}:.*|fe80:.*)\]$"
+        return createObject("roRegex", `${homeNames}|${homeNumbers}|${homeSix}`, "i").isMatch(parts.host)
+    end function
+
+    ' The order to try somebody's two addresses in. The one at home is quicker, and doesn't need the internet
+    function homeFirst(server as string, otherServer as string) as object
+        if address.isAtHome(otherServer) and not address.isAtHome(server) then return [otherServer, server]
+        return [server, otherServer]
+    end function
+
+    ' Where a redirect leads. A server may only move somebody to another page of its own, or from
+    ' http to https; anywhere else gives invalid.
+    function afterRedirect(current as string, location as string) as dynamic
+        from = address.parse(current)
+        if left(location, 1) = "/" and left(location, 2) <> "//"
+            ' A path with a space in it can't be read
+            page = address.parse("x" + location)
+            if not isValid(page) then return invalid
+            return address.toText({ scheme: from.scheme, host: from.host, port: from.port, path: page.path })
+        end if
+
+        target = address.parse(location)
+        if not isValid(target) or target.scheme = "" or target.host <> from.host then return invalid
+        if from.scheme = "https" and target.scheme = "http" then return invalid
+        return address.toText(target)
+    end function
+
+end namespace

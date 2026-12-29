@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A page's background: a big picture at the top right that fades into it, and from one to the next. -->
+<component name="Backdrop" extends="Group">
+  <script type="text/brighterscript" uri="Backdrop.bs" />
+  <interface>
+    <field id="uri" type="string" onChange="onUriChange" />
+    <!-- While it's on, a new picture waits until it's turned off again, so it can come up with the rest of a page -->
+    <field id="isHeld" type="boolean" onChange="onHeldChange" />
+    <!-- The new picture is there, or isn't coming -->
+    <field id="isIn" type="boolean" value="true" />
+    <field id="size" type="vector2d" value="[1440, 810]" onChange="onSizeChange" />
+    <!-- 0 when it's in full view, 1 when it's gone. Opacity would fade the shades too, and show the
+         picture's edges -->
+    <field id="veil" type="float" alias="veilOver.opacity" />
+  </interface>
+  <children>
+    <Poster id="pictureA" loadDisplayMode="scaleToZoom" opacity="0" />
+    <Poster id="pictureB" loadDisplayMode="scaleToZoom" opacity="0" />
+    <Poster id="leftShade" uri="pkg:/images/fade-left.png" />
+    <Poster id="bottomShade" uri="pkg:/images/fade-down.png" />
+    <Poster id="topShade" uri="pkg:/images/fade-up.png" width="1920" height="300" opacity="0.85" />
+    <Rectangle id="veilOver" opacity="0" />
+    <PageGlow />
+    <ParallelAnimation id="fade">
+      <Animation id="pace" duration="0.7" easeFunction="linear">
+        <FloatFieldInterpolator id="fadeIn" key="[0, 1]" keyValue="[0, 1]" />
+        <FloatFieldInterpolator id="fadeOut" key="[0, 1]" keyValue="[1, 0]" />
+      </Animation>
+    </ParallelAnimation>
+  </children>
+</component>

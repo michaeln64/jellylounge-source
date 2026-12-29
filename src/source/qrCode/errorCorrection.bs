@@ -1,0 +1,64 @@
+' The Reed-Solomon bytes that let a phone read a QR code with part of it hidden.
+namespace qrCode
+
+    function correctionBytes(data as object, count as integer) as object
+        tables = powerTables()
+        divisor = divisorFor(count, tables)
+
+        remainder = []
+        for i = 1 to count
+            remainder.push(0)
+        end for
+
+        for each byte in data
+            factor = xor(byte, remainder.shift())
+            remainder.push(0)
+            for i = 0 to count - 1
+                remainder[i] = xor(remainder[i], multiply(divisor[i], factor, tables))
+            end for
+        end for
+        return remainder
+    end function
+
+    function divisorFor(count as integer, tables as object) as object
+        divisor = []
+        for i = 1 to count - 1
+            divisor.push(0)
+        end for
+        divisor.push(1)
+
+        for i = 0 to count - 1
+            for j = 0 to count - 1
+                divisor[j] = multiply(divisor[j], tables.powers[i], tables)
+                if j + 1 < count then divisor[j] = xor(divisor[j], divisor[j + 1])
+            end for
+        end for
+        return divisor
+    end function
+
+    ' Multiplying in this 256-value arithmetic is adding logarithms, so it's done with two tables. Each block makes its own
+    function powerTables() as object
+        powers = []
+        logs = []
+        logs[255] = 0
+        value = 1
+        for i = 0 to 254
+            powers[i] = value
+            logs[value] = i
+            value = value << 1
+            if value > 255 then value = xor(value, &h11D)
+        end for
+        return { powers: powers, logs: logs }
+    end function
+
+    function multiply(a as integer, b as integer, tables as object) as integer
+        if a = 0 or b = 0 then return 0
+        return tables.powers[(tables.logs[a] + tables.logs[b]) mod 255]
+    end function
+
+    ' BrightScript has "and" and "or" for bits, but nothing for exclusive or
+    function xor(a as integer, b as integer) as integer
+        return (a or b) - (a and b)
+    end function
+
+end namespace

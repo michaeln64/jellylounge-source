@@ -1,0 +1,70 @@
+import "pkg:/source/settings/profiles.bs"
+import "pkg:/source/theme/text.bs"
+
+const KNOWN_ADDRESS = "known:"
+
+sub showStart()
+    for each profile in m.top.serverTask.profiles
+        if profile.id = m.top.details.profileId then m.profile = profile
+    end for
+    if m.top.details.isMain = true
+        showChangeStart()
+    else
+        words = theme.fillIn(tr("Type another address that leads to {0}, such as one that works away from home."), m.profile.serverName)
+        show(tr("Add a second address"), words, [])
+    end if
+    if m.top.isInFocusChain() then focusFirst()
+end sub
+
+' Once one person has changed it, nobody else on the same server has to type it
+sub showChangeStart()
+    words = theme.fillIn(tr("This Roku uses {0} for {1}. Type the new address."), m.profile.server, m.profile.serverName)
+    buttons = []
+    for each known in settings.knownAddresses(m.profile, m.top.serverTask.profiles)
+        buttons.push({ id: KNOWN_ADDRESS + known, title: theme.fillIn(tr("Use {0}"), known) })
+    end for
+    if buttons.count() > 0 then words = theme.fillIn(tr("This Roku uses {0} for {1}. Type the new address, or choose one that somebody else here uses."), m.profile.server, m.profile.serverName)
+    show(tr("Change address"), words, buttons)
+end sub
+
+' Only an address of the same server will do, because the sign-in saved for it is sent there
+sub useServer()
+    if m.found.id <> m.profile.serverId
+        explanation = theme.fillIn(tr("{0} is a different server from {1}. A second address has to lead to the same one."), m.found.address, m.profile.serverName)
+        if m.top.details.isMain = true then explanation = theme.fillIn(tr("{0} is a different server from {1}, so your sign-in doesn't work there. To use that one, choose Add User on the page that asks who's watching."), m.found.address, m.profile.serverName)
+        show(tr("That's another server"), explanation, [])
+        m.typing.setFocus(true)
+    else if m.found.address = m.profile.server
+        show(tr("Already in use"), theme.fillIn(tr("This Roku already uses {0}."), m.profile.server), [])
+        m.typing.setFocus(true)
+    else if m.top.details.isMain = true
+        words = theme.fillIn(tr("It's the same server, so you stay signed in. This Roku will use {0} instead of {1}."), m.found.address, m.profile.server)
+        show(tr("Change to this address?"), words, [{ id: "change", title: tr("Change it") }, { id: "back", title: tr("Go back") }])
+        m.buttonList.setFocus(true)
+    else
+        words = theme.fillIn(tr("{0} leads to {1} too. This Roku will use whichever of the two addresses answers."), m.found.address, m.profile.serverName)
+        show(tr("Add this address?"), words, [{ id: "add", title: tr("Add it") }, { id: "back", title: tr("Go back") }])
+        m.buttonList.setFocus(true)
+    end if
+end sub
+
+sub onButtonPressed(event as object)
+    button = event.getData()
+    if button = "add"
+        ask("saveAddress", { profileId: m.profile.id, otherServer: m.found.address })
+        goBack()
+    else if button = "change"
+        ask("saveAddress", { profileId: m.profile.id, server: m.found.address })
+        goBack()
+    else if button = "retry"
+        search()
+    else if button = "anyway"
+        useServer()
+    else if left(button, len(KNOWN_ADDRESS)) = KNOWN_ADDRESS
+        m.typed = mid(button, len(KNOWN_ADDRESS) + 1)
+        m.profileId = ""
+        search()
+    else
+        showStart()
+    end if
+end sub

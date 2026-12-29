@@ -1,0 +1,90 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const FULL_WIDTH = 860
+const HEIGHT = 84
+const INSET = 32
+const ICON_SIZE = 36
+const HANDLE_WIDTH = 96
+const HANDLE_ICON = 52
+const HANDLE_GAP = 12
+const TRACK = [68, 38]
+const KNOB_SIZE = 28
+' Between the knob and the edge of its track
+const KNOB_INSET = 5
+
+sub init()
+    m.colors = theme.builtIn().colors
+    for each id in ["back", "ring", "icon", "title", "track", "knob", "handle", "handleBack", "handleRing", "handleIcon"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.back.height = HEIGHT
+    m.ring.update({ height: HEIGHT, blendColor: m.colors.highlight })
+    m.icon.update({ width: ICON_SIZE, height: ICON_SIZE, translation: [INSET, (HEIGHT - ICON_SIZE) / 2], blendColor: m.colors.accent })
+    theme.styleText(m.title, theme.builtIn().textSizes.body, m.colors.text)
+    m.title.update({ height: HEIGHT, vertAlign: "center" })
+    m.track.update({ width: TRACK[0], height: TRACK[1] })
+    m.knob.update({ width: KNOB_SIZE, height: KNOB_SIZE, loadWidth: KNOB_SIZE, loadHeight: KNOB_SIZE })
+
+    m.handle.translation = [FULL_WIDTH - HANDLE_WIDTH, 0]
+    m.handleBack.update({ width: HANDLE_WIDTH, height: HEIGHT })
+    m.handleRing.update({ width: HANDLE_WIDTH, height: HEIGHT, blendColor: m.colors.highlight })
+    m.handleIcon.update({ width: HANDLE_ICON, height: HANDLE_ICON, loadWidth: HANDLE_ICON, loadHeight: HANDLE_ICON, translation: [(HANDLE_WIDTH - HANDLE_ICON) / 2, (HEIGHT - HANDLE_ICON) / 2] })
+end sub
+
+sub onLineChange()
+    line = m.top.line
+    hasIcon = isValid(line.icon)
+    m.icon.visible = hasIcon
+    m.track.visible = not hasIcon
+    m.knob.visible = not hasIcon
+    left = INSET
+    if hasIcon
+        m.icon.uri = `pkg:/images/icon-${line.icon}.png`
+        left += ICON_SIZE + 24
+    end if
+    m.title.translation = [left, 0]
+    theme.write(m.title, line.title)
+end sub
+
+sub draw()
+    line = m.top.line
+    if not isValid(line) then return
+    focus = m.top.focus
+    hasIcon = isValid(line.icon)
+    hasHandle = m.top.canMove and not hasIcon and focus <> ""
+    width = FULL_WIDTH
+    if hasHandle then width -= HANDLE_WIDTH + HANDLE_GAP
+
+    m.back.width = width
+    m.ring.width = width
+    m.back.blendColor = m.colors.row
+    if focus <> "" then m.back.blendColor = m.colors.glass
+    m.ring.visible = focus = "line" or focus = "moving"
+
+    m.handle.visible = hasHandle
+    m.handleRing.visible = focus = "handle" or focus = "moving"
+    m.handleBack.blendColor = m.colors.row
+    m.handleIcon.blendColor = m.colors.softText
+    if m.handleRing.visible
+        m.handleBack.blendColor = m.colors.glass
+        m.handleIcon.blendColor = m.colors.highlight
+    end if
+
+    m.title.color = m.colors.text
+    m.title.width = width - m.title.translation[0] - INSET
+    if hasIcon then return
+    trackLeft = width - INSET - TRACK[0]
+    m.title.width = trackLeft - INSET * 2
+    m.track.translation = [trackLeft, (HEIGHT - TRACK[1]) / 2]
+    knobLeft = trackLeft + KNOB_INSET
+    m.track.blendColor = m.colors.switchOff
+    if line.isOn
+        knobLeft = trackLeft + TRACK[0] - KNOB_INSET - KNOB_SIZE
+        m.track.blendColor = m.colors.accent
+    else
+        m.title.color = m.colors.secondaryText
+    end if
+    m.knob.translation = [knobLeft, (HEIGHT - KNOB_SIZE) / 2]
+end sub

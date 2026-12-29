@@ -1,0 +1,166 @@
+import "pkg:/source/isValid.bs"
+
+const LINE_STEP = 94
+' The focus stays on these. One more shows part of itself at the foot of the screen, so that people know there are more
+const WHOLE_ROWS = 9
+' Roku says when a key goes down and when it comes up, and nothing in between
+const HOLD_SECONDS = 0.4
+const REPEAT_SECONDS = 0.07
+
+sub init()
+    m.strip = m.top.findNode("strip")
+    m.repeat = m.top.findNode("repeat")
+    m.lines = []
+    m.index = 0
+    m.first = 0
+    m.isOnHandle = false
+    m.isMoving = false
+    m.held = 0
+    for i = 0 to WHOLE_ROWS
+        row = m.strip.createChild("ChoiceRow")
+        row.translation = [0, i * LINE_STEP]
+        ' Its parts are plain white until it has a line to show
+        row.visible = false
+    end for
+    m.repeat.observeField("fire", "onRepeat")
+    m.top.observeField("focusedChild", "onFocusChange")
+end sub
+
+sub onLinesChange()
+    ' Set from in here as well, once somebody has changed something
+    if m.isSharing = true then return
+    m.lines = m.top.lines
+    m.isOnHandle = false
+    m.isMoving = false
+    if m.index >= m.lines.count() then m.index = m.lines.count() - 1
+    if m.index < 0 then m.index = 0
+    ' A search can leave a list shorter than the place this one was scrolled to, and its lines would all be above the top
+    lastFirst = m.lines.count() - WHOLE_ROWS
+    if m.first > lastFirst then m.first = lastFirst
+    if m.first < 0 then m.first = 0
+    show()
+end sub
+
+sub share()
+    m.isSharing = true
+    m.top.lines = m.lines
+    m.isSharing = false
+end sub
+
+sub show()
+    if m.index < m.first then m.first = m.index
+    if m.index >= m.first + WHOLE_ROWS then m.first = m.index - WHOLE_ROWS + 1
+    for i = 0 to WHOLE_ROWS
+        row = m.strip.getChild(i)
+        line = m.lines[m.first + i]
+        row.visible = isValid(line)
+        if isValid(line)
+            row.canMove = m.top.canMove
+            row.line = line
+            row.focus = focusOf(m.first + i)
+        end if
+    end for
+    if m.lines.count() > 0 then m.top.moved = { line: m.lines[m.index], focus: partInFocus() }
+end sub
+
+function focusOf(place as integer) as string
+    if place <> m.index or not m.top.isInFocusChain() then return ""
+    return partInFocus()
+end function
+
+function partInFocus() as string
+    if m.isMoving then return "moving"
+    if m.isOnHandle then return "handle"
+    return "line"
+end function
+
+sub onFocusChange()
+    if not m.top.isInFocusChain() then stopRepeating()
+    show()
+end sub
+
+sub stopRepeating()
+    m.repeat.control = "stop"
+    m.held = 0
+end sub
+
+sub onRepeat()
+    m.repeat.duration = REPEAT_SECONDS
+    go(m.held)
+end sub
+
+sub go(by as integer)
+    target = m.index + by
+    last = m.lines.count() - 1
+    if target > last then target = last
+    if target < 0 then target = 0
+    if target = m.index then return
+    if m.isMoving
+        ' Lines that do something stay at the end
+        if isValid(m.lines[target].icon) then return
+        line = m.lines[m.index]
+        m.lines[m.index] = m.lines[target]
+        m.lines[target] = line
+    else
+        m.isOnHandle = false
+    end if
+    m.index = target
+    show()
+end sub
+
+sub letGo()
+    m.isMoving = false
+    share()
+    show()
+    m.top.reordered = true
+end sub
+
+sub press()
+    line = m.lines[m.index]
+    if isValid(line.icon)
+        m.top.pressed = line.id
+    else if m.isMoving
+        letGo()
+    else if m.isOnHandle
+        m.isMoving = true
+        show()
+    else
+        line.isOn = not line.isOn
+        share()
+        show()
+        m.top.switched = line
+    end if
+end sub
+
+function onKeyEvent(key as string, isDown as boolean) as boolean
+    if m.lines.count() = 0 then return false
+    steps = { "up": -1, "down": 1 }
+    if not m.isMoving then steps.append({ "rewind": -WHOLE_ROWS, "fastforward": WHOLE_ROWS })
+    if isValid(steps[key])
+        stopRepeating()
+        if not isDown then return true
+        go(steps[key])
+        m.held = steps[key]
+        m.repeat.duration = HOLD_SECONDS
+        m.repeat.control = "start"
+        return true
+    end if
+    if not isDown then return false
+
+    if key = "OK"
+        press()
+    else if m.isMoving
+        ' Any other key puts the line down where it is
+        letGo()
+        return key <> "options"
+    else if key = "right" and m.top.canMove and not m.isOnHandle and not isValid(m.lines[m.index].icon)
+        m.isOnHandle = true
+        show()
+    else if key = "left" and m.isOnHandle
+        m.isOnHandle = false
+        show()
+    else
+        return false
+    end if
+    return true
+end function

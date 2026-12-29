@@ -1,0 +1,97 @@
+import "pkg:/components/tasks/tileContent.bs"
+import "pkg:/source/api/items.bs"
+import "pkg:/source/api/signInProblem.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/lists/browse.bs"
+import "pkg:/source/lists/search.bs"
+import "pkg:/source/media/tiles.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+
+sub loadPage(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    connection = connectionOf(profile)
+
+    answer = getAll(connection, [browse.pagePath(request, profile.userId)])[0]
+    if hasMovedOn(request) then return
+    if answer.status <> 200 or not isValid(answer.json)
+        m.top.browsePage = { visit: request.visit, sort: request.sort, start: request.start, problem: problemWithList(answer) }
+        return
+    end if
+
+    look = theme.builtIn()
+    tiles = browse.tilesFor(answer)
+    addBackdrops(tiles, connection.server)
+    content = createObject("roSGNode", "ContentNode")
+    fillWithTiles(content, tiles, look.tileSizes[TileShape.POSTER], connection.server)
+    total = browse.totalOf(answer)
+    if request.isFirst then addEmptyTiles(content, browse.emptyPlaces(total, request.count, tiles.count()))
+    m.top.browsePage = {
+        visit: request.visit,
+        sort: request.sort,
+        start: request.start,
+        count: request.count,
+        filled: tiles.count(),
+        total: total,
+        tiles: content
+    }
+end sub
+
+sub addEmptyTiles(content as object, count as integer)
+    if count <= 0 then return
+    empty = createObject("roSGNode", "ContentNode")
+    empty.update(browse.emptyTile(), true)
+    places = []
+    for i = 1 to count
+        places.push(empty.clone(false))
+    end for
+    content.appendChildren(places)
+end sub
+
+' Somebody types faster than a server answers, so only the latest words are looked for.
+sub lookUp(request as object)
+    if m.top.lookUp.words <> request.words then return
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    connection = connectionOf(profile)
+
+    answers = getAll(connection, search.paths(request.words, profile.userId))
+    if hasMovedOn(request) then return
+    ' Child lock goes by a title's rating, and people have none. On a title's own page its cast still shows
+    if connection.isChildLocked then answers[4] = {}
+    if answers[0].status <> 200 or not isValid(answers[0].json)
+        m.top.found = { visit: request.visit, words: request.words, problem: problemWithList(answers[0]) }
+        return
+    end if
+    content = createObject("roSGNode", "ContentNode")
+    for each row in search.rowsFor(answers)
+        addTiles(content, row.title, row.shape, row.tiles, connection.server)
+    end for
+    m.top.found = { visit: request.visit, words: request.words, rows: content }
+end sub
+
+sub loadSuggestions(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    connection = connectionOf(profile)
+
+    content = createObject("roSGNode", "ContentNode")
+    suggested = api.readItems(getAll(connection, [search.suggestionsPath(profile.userId)])[0])
+    films = []
+    shows = []
+    for each item in suggested
+        if item.Type = "Series" then shows.push(item) else films.push(item)
+    end for
+    addTiles(content, tr("Suggested movies"), TileShape.SMALL_WIDE, titlePage.wideTiles(films), connection.server)
+    addTiles(content, tr("Suggested shows"), TileShape.SMALL_WIDE, titlePage.wideTiles(shows), connection.server)
+    if hasMovedOn(request) then return
+    m.top.suggestions = { visit: request.visit, rows: content }
+    if request.needsMenu <> true then return
+    plan = planHome(connection, profile)
+    if not hasMovedOn(request) and not isValid(plan.problem) then m.top.menu = { visit: request.visit, libraries: menuOf(plan) }
+end sub
+
+function problemWithList(answer as object) as string
+    if answer.status = 401 then return SignInProblem.ENDED
+    return SignInProblem.UNREACHABLE
+end function

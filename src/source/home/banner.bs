@@ -1,0 +1,37 @@
+import "pkg:/source/api/items.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/facts.bs"
+import "pkg:/source/media/pictures.bs"
+
+namespace home
+
+    ' { id, kind, title, studio, facts, overview, picture } for each title in the banner. The age rating is in facts.
+    function bannerSlides(answer as object, options as object) as object
+        slides = []
+        for each item in api.readItems(answer)
+            if slides.count() = options.heroItems then exit for
+            picture = media.backdrop(item.Id, item.BackdropImageTags)
+            if isValid(picture) and home.isAllowed(item, options.heroMaxRating)
+                slides.push({
+                    id: item.Id,
+                    kind: item.Type,
+                    title: item.Name,
+                    studio: media.studioOf(item),
+                    facts: media.newFacts([media.joined([media.genreOf(item), media.lengthOf(item), media.yearOf(item)])], textOrNothing(item.OfficialRating)),
+                    overview: textOrNothing(item.Overview),
+                    picture: picture
+                })
+            end if
+        end for
+        return slides
+    end function
+
+    ' With an age limit, titles that don't say who they're for are left out. "A" means adults only
+    ' in some countries.
+    function isAllowed(item as object, maxRating as string) as boolean
+        if maxRating = "" then return true
+        rating = textOrNothing(item.OfficialRating)
+        return rating <> "" and not createObject("roRegex", "^(NR|A|UR|UNRATED|NOT RATED|X|XXX)$", "i").isMatch(rating)
+    end function
+
+end namespace

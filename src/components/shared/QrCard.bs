@@ -1,0 +1,30 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const CARD_SIZE = 296
+const PICTURE_SIZE = 232
+
+sub onCodeChange()
+    look = theme.builtIn()
+    code = m.top.code
+    width = m.top.width
+    left = (width - CARD_SIZE) / 2
+    edge = (CARD_SIZE - PICTURE_SIZE) / 2
+    ' Phones need the squares much darker than what's behind them
+    m.top.findNode("card").update({ width: CARD_SIZE, height: CARD_SIZE, blendColor: look.colors.paleLilac, translation: [left, 0] })
+    m.top.findNode("picture").update({
+        uri: `pkg:/images/${code.picture}.png`,
+        width: PICTURE_SIZE,
+        height: PICTURE_SIZE,
+        blendColor: look.colors.background,
+        translation: [left + edge, edge]
+    })
+    words = m.top.findNode("words")
+    theme.styleText(words, look.textSizes.body, look.colors.softText)
+    words.update({ width: width, translation: [0, CARD_SIZE + 28] })
+    theme.write(words, code.words)
+    address = m.top.findNode("address")
+    theme.styleText(address, look.textSizes.label, look.colors.lilac)
+    address.update({ width: width, translation: [0, CARD_SIZE + 42 + words.boundingRect().height] })
+    theme.write(address, code.address)
+end sub

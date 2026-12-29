@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a Tile says at the foot of its picture: a name in a coloured label, and a detail under it. -->
+<component name="TileLabel" extends="Group">
+  <script type="text/brighterscript" uri="TileLabel.bs" />
+  <interface>
+    <!-- The picture's -->
+    <field id="size" type="vector2d" onChange="onSizeChange" />
+    <field id="tile" type="node" onChange="onTileChange" />
+  </interface>
+  <children>
+    <Poster id="back" uri="pkg:/images/label.9.png" />
+    <Label id="label" vertAlign="center" />
+    <Label id="detail" />
+  </children>
+</component>

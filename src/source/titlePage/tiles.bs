@@ -1,0 +1,99 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/facts.bs"
+import "pkg:/source/media/pictures.bs"
+import "pkg:/source/media/tiles.bs"
+import "pkg:/source/theme/text.bs"
+import "pkg:/source/titlePage/info.bs"
+import "pkg:/source/titlePage/requests.bs"
+
+namespace titlePage
+
+    ' As many posters as fit across the screen
+    const GRID_COLUMNS = 6
+
+    function posterTiles(items as object) as object
+        tiles = []
+        for each item in items
+            tiles.push(media.posterTile(item))
+        end for
+        return tiles
+    end function
+
+    ' A collection fills the page from side to side, so that nobody has to go through all of it one title at a time
+    function gridRows(tiles as object) as object
+        rows = []
+        for i = 0 to tiles.count() - 1
+            if i mod titlePage.GRID_COLUMNS = 0 then rows.push([])
+            rows.peek().push(tiles[i])
+        end for
+        return rows
+    end function
+
+    function wideTiles(items as object) as object
+        tiles = []
+        for each item in items
+            tiles.push(media.wideTile(item))
+        end for
+        return tiles
+    end function
+
+    ' On its show's own page an episode has its number, name and story under the picture, and OK plays it
+    function episodeTiles(episodes as object) as object
+        tiles = []
+        for each episode in episodes
+            tile = media.wideTile(episode)
+            tile.label = ""
+            tile.detail = ""
+            tile.title = episode.Name
+            if isWhole(episode.IndexNumber)
+                tile.title = `${episode.IndexNumber}. ${episode.Name}`
+                if theme.readable(textOrNothing(episode.Name)) = "" then tile.title = theme.fillIn(tr("Episode {0}"), episode.IndexNumber.toStr())
+            end if
+            tile.caption = media.joined([media.lengthOf(episode), media.dayOf(textOrNothing(episode.PremiereDate))])
+            tile.overview = textOrNothing(episode.Overview)
+            tile.plays = true
+            tile.roomBelow = RoomBelow.WORDS
+            tiles.push(tile)
+        end for
+        return tiles
+    end function
+
+    function castTiles(item as object) as object
+        tiles = []
+        for each person in titlePage.people(item)
+            if person.Type = "Actor" and tiles.count() < titlePage.ROW_SIZE then tiles.push(titlePage.personTile(person, textOrNothing(person.Role)))
+        end for
+        return tiles
+    end function
+
+    ' In a list of people, Type is their job and the picture has a field of its own
+    function personTile(person as object, role as string) as object
+        tile = media.newTile(person, media.pictureOf(person.Id, "Primary", person.PrimaryImageTag))
+        tile.kind = "Person"
+        tile.roomBelow = RoomBelow.PERSON
+        tile.caption = role
+        return tile
+    end function
+
+    ' Where the episode with this id is in the list, or the start
+    function placeOf(id as string, items as object) as integer
+        for i = 0 to items.count() - 1
+            if items[i].Id = id then return i
+        end for
+        return 0
+    end function
+
+    ' The season an episode is in, or "". Jellyfin joins the folders of a season that's in two places, and then the
+    ' episode can name the one that isn't in the list
+    function seasonOf(episode as dynamic, seasons as object) as string
+        if not isValid(episode) then return ""
+        for each season in seasons
+            if season.Id = episode.SeasonId then return season.Id
+        end for
+        for each season in seasons
+            if isValid(season.IndexNumber) and season.IndexNumber = episode.ParentIndexNumber then return season.Id
+        end for
+        return ""
+    end function
+
+end namespace

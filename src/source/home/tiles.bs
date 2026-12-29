@@ -1,0 +1,142 @@
+import "pkg:/source/api/items.bs"
+import "pkg:/source/home/rows.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/facts.bs"
+import "pkg:/source/media/pictures.bs"
+import "pkg:/source/media/tiles.bs"
+import "pkg:/source/theme/text.bs"
+
+' Fills the home rows with tiles.
+namespace home
+
+    function tilesFor(row as object, answers as object, options as object) as object
+        if row.kind = RowKind.CONTINUE then return home.continueTiles(answers, home.tilesPerRow(options))
+        if row.kind = RowKind.NETWORKS then return home.upToMost(home.networkTiles(row.networks, answers))
+
+        tiles = []
+        for each item in home.together(answers, home.tilesPerRow(options))
+            if row.shape = TileShape.POSTER
+                tiles.push(media.posterTile(item))
+            else if row.shape = TileShape.SQUARE
+                tiles.push(media.albumTile(item))
+            else
+                tiles.push(media.collectionTile(item))
+            end if
+        end for
+        return tiles
+    end function
+
+    function upToMost(tiles as object) as object
+        while tiles.count() > home.MOST_TILES
+            tiles.pop()
+        end while
+        return tiles
+    end function
+
+    ' The titles of all the answers in that order, each of them once
+    function together(answers as object, most as integer) as object
+        items = []
+        seen = {}
+        for each answer in answers
+            for each item in api.readItems(answer)
+                if items.count() = most then return items
+                if not seen.doesExist(item.Id) then items.push(item)
+                seen[item.Id] = true
+            end for
+        end for
+        return items
+    end function
+
+    ' The latest title somebody is part-way through comes first, and then the others and the next episode of each show, by when that
+    ' film or show was last watched. A show has one tile: the episode they're in, or else the next one. What's finished has nothing
+    ' to go on with, so it isn't here.
+    ' The answers are read by their place in continueRow's paths: episodes part-way through, films part-way through,
+    ' and with a shows library finished episodes and then next episodes
+    function continueTiles(answers as object, most as integer) as object
+        partWatched = home.latestFirst(home.together([answers[0], answers[1]], 2 * most))
+        finished = []
+        nextOnes = []
+        if answers.count() > 2
+            finished = api.readItems(answers[2])
+            nextOnes = api.readItems(answers[3])
+        end if
+
+        nextOf = {}
+        for each item in nextOnes
+            nextOf[home.showOrFilm(item)] = item
+        end for
+        isPartWatched = {}
+        for each item in partWatched
+            id = home.showOrFilm(item)
+            ' The latest one, when it's two episodes of the same show
+            if not isPartWatched.doesExist(id) then nextOf[id] = item
+            isPartWatched[id] = true
+        end for
+
+        ' The next episodes don't say when their show was last watched, but the finished ones do
+        watched = partWatched.slice(0)
+        for each item in finished
+            if nextOf.doesExist(home.showOrFilm(item)) then watched.push(item)
+        end for
+        inOrder = partWatched.slice(0, 1)
+        inOrder.append(home.latestFirst(watched))
+        ' Next ones from before what the finished episodes go back to
+        inOrder.append(nextOnes)
+
+        tiles = []
+        seen = {}
+        for each item in inOrder
+            if tiles.count() = most then exit for
+            id = home.showOrFilm(item)
+            if not seen.doesExist(id)
+                tile = media.wideTile(nextOf[id] ?? item)
+                ' Somebody can be watching it again, and a tick beside the time that's left makes no sense
+                if isPartWatched.doesExist(id) then tile.isWatched = false
+                tiles.push(tile)
+            end if
+            seen[id] = true
+        end for
+        if tiles.count() > 0 then tiles[0].isContinued = true
+        return tiles
+    end function
+
+    function showOrFilm(item as object) as string
+        if isText(item.SeriesId) then return item.SeriesId
+        return item.Id
+    end function
+
+    function latestFirst(items as object) as object
+        dated = []
+        for each item in items
+            played = item.UserData?.LastPlayedDate
+            if not isText(played) then played = ""
+            dated.push({ item: item, played: played })
+        end for
+        dated.sortBy("played", "r")
+        sorted = []
+        for each entry in dated
+            sorted.push(entry.item)
+        end for
+        return sorted
+    end function
+
+    ' Networks with none of this person's shows are left out
+    function networkTiles(networks as object, answers as object) as object
+        tiles = []
+        for i = 0 to networks.count() - 1
+            shows = api.readItems(answers[i])
+            if shows.count() > 0
+                tile = media.newTile(shows[0], media.firstPicture(shows))
+                tile.id = ""
+                tile.studios = networks[i].match.join("|")
+                tile.title = networks[i].name
+                tile.label = networks[i].name
+                total = answers[i].json.TotalRecordCount
+                if isWhole(total) then tile.caption = media.counted(total, tr("1 show"), tr("{0} shows"))
+                tiles.push(tile)
+            end if
+        end for
+        return tiles
+    end function
+
+end namespace

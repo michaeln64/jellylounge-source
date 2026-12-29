@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One title in a row or a grid. The list sets the fields and reuses the tile as it scrolls. A page builds dozens at once,
+     so only what nearly every tile shows is here. Tile.bs adds the rest to the few that need it. -->
+<component name="Tile" extends="Group">
+  <script type="text/brighterscript" uri="Tile.bs" />
+  <interface>
+    <field id="width" type="float" onChange="onSizeChange" />
+    <field id="height" type="float" onChange="onSizeChange" />
+    <field id="focusPercent" type="float" alias="whenFocused.opacity" />
+    <field id="rowFocusPercent" type="float" alias="captionOfRow.opacity" />
+    <field id="rowListHasFocus" type="boolean" alias="captionOfRow.visible" />
+    <field id="gridHasFocus" type="boolean" alias="captionOfRow.visible" />
+    <field id="itemContent" type="node" onChange="onContentChange" />
+  </interface>
+  <children>
+    <!-- Rounds the corners. It doesn't work on plain rectangles, so there are none in it -->
+    <MaskGroup id="rounded">
+      <Poster id="plain" />
+      <Label id="name" horizAlign="center" vertAlign="center" wrap="true" />
+      <Poster id="picture" loadDisplayMode="scaleToZoom" />
+    </MaskGroup>
+    <!-- For what goes on the picture -->
+    <Group id="over" />
+    <Group id="captionOfRow">
+      <!-- Starts hidden: a row only tells its tiles which one has the focus once it has stopped moving -->
+      <Group id="whenFocused" opacity="0">
+        <Poster id="ring" />
+      </Group>
+    </Group>
+  </children>
+</component>

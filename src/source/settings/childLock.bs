@@ -1,0 +1,144 @@
+import "pkg:/source/api/items.bs"
+import "pkg:/source/isValid.bs"
+
+' With child lock on, somebody only sees titles that are made for children and rated as fine for all of them. A rating
+' isn't enough, as plenty of long dramas are a U too. Jellyfin can narrow some of its lists down but not all, so every
+' answer is checked here as well.
+namespace childLock
+
+    const NEWEST_FILMS = "includeItemTypes=Movie&recursive=true&sortBy=DateCreated%2CSortName&sortOrder=Descending"
+
+    ' The lowest rating of each country, as Jellyfin writes them. Some letters mean the opposite elsewhere, like the "A" for
+    ' adults in India, so those only count with their country in front
+    function ratings() as object
+        return [
+            "U", "Uc", "GB-U", "GB-Uc", "UK-U", "IE-G",
+            "G", "US-G", "TV-G", "US-TV-G", "TV-Y", "US-TV-Y",
+            "CA-G", "CA-C", "AU-G", "NZ-G", "SG-G", "JP-G",
+            "0", "0+", "FSK-0", "FSK 0", "DE-0", "DE-FSK-0", "AT-0", "CH-0", "RU-0+",
+            "AL", "NL-AL", "BE-AL", "TP", "FR-TP", "FR-U", "ES-A", "ES-TP", "IT-T", "PT-M/3",
+            "L", "BR-L", "KR-ALL", "DK-A", "FI-S", "SE-Btl", "NO-A", "CZ-U", "HU-KN"
+        ]
+    end function
+
+    ' What Jellyfin's sources call titles for children, in the languages they're most often in
+    function genres() as object
+        return [
+            "Family", "Children", "Children's", "Kids", "Kids & Family", "Animation",
+            "Familie", "Kinder", "Familial", "Famille", "Enfants", "Jeunesse", "Familia", "Família", "Infantil", "Niños",
+            "Crianças", "Animación", "Animação", "Famiglia", "Bambini", "Animazione", "Kinderen", "Animatie"
+        ]
+    end function
+
+    ' Asks the server for these titles only, so that pages come back full. Lists of episodes are left as they are: an episode
+    ' seldom has a rating or a genre of its own, and goes by its show. So are titles asked for by their ids, which can be episodes.
+    ' removeOthers checks every answer anyway. Roku puts the names in an address in small letters
+    function narrow(path as string) as string
+        asked = childLock.withGenres(path)
+        ' This list can't be narrowed down, and the newest titles may have hardly any for children among them
+        if left(asked, 14) = "/Items/Latest?" then asked = `/Items?${childLock.NEWEST_FILMS}&${asked.mid(14)}`
+        wanted = lcase(path)
+        ' personIds= is a list that can be narrowed, so ids= only counts as a whole name
+        isLeftAlone = instr(1, wanted, "includeitemtypes=episode") > 0 or instr(1, wanted, "?ids=") > 0 or instr(1, wanted, "&ids=") > 0
+        if left(asked, 7) <> "/Items?" or isLeftAlone then return asked
+        return `${asked}&officialRatings=${childLock.anyOf(childLock.ratings())}&genres=${childLock.anyOf(childLock.genres())}`
+    end function
+
+    ' Lists only say what their titles' genres are when they're asked to
+    function withGenres(path as string) as string
+        if instr(1, path, "?") = 0 then return path
+        if instr(1, path, "fields=") > 0 then return path.replace("fields=", "fields=Genres%2C")
+        return path + "&fields=Genres"
+    end function
+
+    function anyOf(names as object) as string
+        return names.join("|").encodeUriComponent()
+    end function
+
+    ' The shows that the episodes and seasons in these answers belong to. Each is listed once
+    function showsIn(answers as object) as object
+        shows = {}
+        for each answer in answers
+            for each item in childLock.titlesIn(answer)
+                if childLock.isPartOfShow(item) and api.isId(item.SeriesId) then shows[item.SeriesId] = true
+            end for
+        end for
+        return shows.keys()
+    end function
+
+    function showsPath(ids as object, userId as string) as string
+        return childLock.narrow(api.withQuery("/Items", { userId: userId, ids: ids.join(","), enableImages: "false", enableUserData: "false" }))
+    end function
+
+    ' { id: true } for the ones that may be watched
+    function allowedShows(answer as object) as object
+        allowed = {}
+        for each show in api.readItems(answer)
+            if childLock.isAllowed(show, {}) then allowed[show.Id] = true
+        end for
+        return allowed
+    end function
+
+    ' Takes out what isn't for children. A title's own page becomes a page that isn't there
+    sub removeOthers(answers as object, shows as object)
+        for each answer in answers
+            if type(answer.json?.Items) = "roArray"
+                kept = []
+                for each item in answer.json.Items
+                    if childLock.isAllowed(item, shows) then kept.push(item)
+                end for
+                answer.json.Items = kept
+            else if childLock.titlesIn(answer).count() > 0 and not childLock.isAllowed(answer.json, shows)
+                answer.status = 404
+                answer.json = invalid
+            end if
+        end for
+    end sub
+
+    ' Settings are answers too, and they aren't titles
+    function titlesIn(answer as object) as object
+        if type(answer.json) <> "roAssociativeArray" then return []
+        if type(answer.json.Items) = "roArray" then return answer.json.Items
+        if isText(answer.json.Type) and api.isId(answer.json.Id) then return [answer.json]
+        return []
+    end function
+
+    ' Anything without a rating or a genre is left out, as nobody has said it's for children
+    function isAllowed(item as dynamic, shows as object) as boolean
+        if type(item) <> "roAssociativeArray" or not isText(item.Type) then return false
+        for each kind in ["CollectionFolder", "UserView", "Studio", "Person"]
+            if item.Type = kind then return true
+        end for
+        rating = textOrNothing(item.OfficialRating)
+        if childLock.isPartOfShow(item)
+            if not isText(item.SeriesId) or shows[item.SeriesId] <> true then return false
+            return rating = "" or childLock.isForEveryone(rating)
+        end if
+        return childLock.isForEveryone(rating) and childLock.isMadeForChildren(item.Genres)
+    end function
+
+    function isPartOfShow(item as object) as boolean
+        return item.Type = "Episode" or item.Type = "Season"
+    end function
+
+    function isForEveryone(rating as string) as boolean
+        return childLock.has(childLock.ratings(), rating)
+    end function
+
+    function isMadeForChildren(listed as dynamic) as boolean
+        if type(listed) <> "roArray" then return false
+        for each genre in listed
+            if childLock.has(childLock.genres(), genre) then return true
+        end for
+        return false
+    end function
+
+    function has(names as object, wanted as dynamic) as boolean
+        if not isText(wanted) then return false
+        for each name in names
+            if lcase(name) = lcase(wanted.trim()) then return true
+        end for
+        return false
+    end function
+
+end namespace

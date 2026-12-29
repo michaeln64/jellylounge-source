@@ -1,0 +1,42 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const WIDTH = 280
+const RING = 5
+const ICON_SIZE = 28
+const ICON_GAP = 14
+
+sub init()
+    m.look = theme.builtIn()
+    for each id in ["back", "ring", "icon", "label"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.top.width = WIDTH
+    m.back.width = WIDTH
+    m.ring.update({ width: WIDTH + RING * 2, blendColor: m.look.colors.highlight })
+end sub
+
+sub onButtonChange()
+    button = m.top.button
+    hasIcon = isValid(button.icon)
+    ink = m.look.colors.text
+    m.back.blendColor = m.look.colors.glass
+    if hasIcon
+        ink = m.look.colors.background
+        m.back.blendColor = m.look.colors.text
+    end if
+    theme.styleText(m.label, m.look.textSizes.body, ink, Weight.SEMI_BOLD)
+    theme.write(m.label, button.title)
+    left = (WIDTH - m.label.boundingRect().width) / 2
+    m.icon.visible = hasIcon
+    if hasIcon
+        left += (ICON_SIZE + ICON_GAP) / 2
+        m.icon.update({ uri: `pkg:/images/icon-${button.icon}.png`, blendColor: ink, translation: [left - ICON_GAP - ICON_SIZE, 22] })
+    end if
+    m.label.translation = [left, 0]
+end sub
+
+sub draw()
+    m.ring.visible = m.top.isFocused
+end sub

@@ -1,0 +1,123 @@
+import "pkg:/source/isValid.bs"
+
+' People signed in on this Roku, one registry section each. The registry is encrypted by the
+' Roku and is the only place it gives an app for keeping a token.
+namespace settings
+
+    ' Raise this, and move the old values across, if what's saved ever changes shape
+    const VERSION = "1"
+    const PROFILE_SECTION = "profile-"
+    ' As many as fit side by side on "Who's watching?"
+    const MOST_PEOPLE = 5
+
+    ' otherServer is a second address of the same server, for when the first doesn't answer. picture is the tag
+    ' of somebody's own picture. pin is scrambled, childLock is "on" or empty, and familyBanner is "on",
+    ' "off", or empty for what they chose on the website. audio and subtitles are languages, or another SoundWish
+    ' or SubtitleWish, and subtitlesAlways is "on" or empty. lettersWarning is "shown" once they've been told
+    ' that their titles are in letters a Roku doesn't have. All of these are empty for most people,
+    ' and so is anything saved before it was added here. A new name also goes in the profile that finishSignIn
+    ' in signIn.bs makes, and in the test's own, because saveProfile writes every one of them
+    function profileFields() as object
+        return ["server", "serverName", "serverId", "otherServer", "signOnName", "userId", "userName", "picture", "pin", "childLock", "familyBanner", "audio", "subtitles", "subtitlesAlways", "lettersWarning", "token"]
+    end function
+
+    function loadProfiles() as object
+        profiles = []
+        for each name in createObject("roRegistry").getSectionList()
+            if left(name, len(settings.PROFILE_SECTION)) = settings.PROFILE_SECTION
+                section = createObject("roRegistrySection", name)
+                profile = { id: mid(name, len(settings.PROFILE_SECTION) + 1) }
+                for each field in profileFields()
+                    profile[field] = section.read(field)
+                end for
+                profiles.push(profile)
+            end if
+        end for
+        profiles.sortBy("userName", "i")
+        return profiles
+    end function
+
+    ' A child opens their own profile, so with child lock on the PIN is only for changing that
+    function asksForPin(profile as object) as boolean
+        return profile.pin <> "" and profile.childLock = ""
+    end function
+
+    ' Somebody new has just signed in, so they have one address. The saved one may have two. The same server can also be reached at an
+    ' address nobody saved, so its ID counts too, and that's empty for some who signed in before it was saved
+    function isSamePerson(saved as object, somebody as object) as boolean
+        if saved.userId <> somebody.userId then return false
+        if saved.serverId <> "" and saved.serverId = somebody.serverId then return true
+        return saved.server = somebody.server or saved.otherServer = somebody.server
+    end function
+
+    ' For somebody who signs in again. Two saved addresses stay as they are when one of them was used, and a new one goes in front of the
+    ' first saved one. When they were saved more than once, a second address that's there already stays
+    sub keepAddresses(profile as object, saved as object, signedInAt as string)
+        if signedInAt = saved.server or signedInAt = saved.otherServer
+            if saved.otherServer <> "" then profile.append({ server: saved.server, otherServer: saved.otherServer })
+        else if profile.otherServer = ""
+            profile.otherServer = saved.server
+        end if
+    end sub
+
+    ' Their second address stays, unless it's the one that takes over
+    sub changeServer(profile as object, server as string)
+        profile.server = server
+        if profile.otherServer = server then profile.otherServer = ""
+    end sub
+
+    ' Addresses that other people on this Roku have for somebody's server, and they don't
+    function knownAddresses(somebody as object, profiles as object) as object
+        known = []
+        if somebody.serverId = "" then return known
+        seen = {}
+        seen[somebody.server] = true
+        if somebody.otherServer <> "" then seen[somebody.otherServer] = true
+        for each profile in profiles
+            for each server in [profile.server, profile.otherServer]
+                if profile.serverId = somebody.serverId and server <> "" and not isValid(seen[server])
+                    seen[server] = true
+                    known.push(server)
+                end if
+            end for
+        end for
+        return known
+    end function
+
+    ' Signing in again doesn't take up another place
+    function hasRoomFor(somebody as object, saved as object) as boolean
+        others = 0
+        for each profile in saved
+            if not settings.isSamePerson(profile, somebody) then others++
+        end for
+        return others < settings.MOST_PEOPLE
+    end function
+
+    ' A profile's id is also the device ID it signed in with, so removing it on the server
+    ' signs out one person and not the whole TV.
+    sub saveProfile(profile as object)
+        createObject("roRegistrySection", "app").write("version", settings.VERSION)
+        section = createObject("roRegistrySection", settings.PROFILE_SECTION + profile.id)
+        for each field in profileFields()
+            section.write(field, profile[field])
+        end for
+        createObject("roRegistry").flush()
+    end sub
+
+    ' Whose home screen was opened last. Empty when nobody's has been
+    function lastPerson() as string
+        return createObject("roRegistrySection", "app").read("lastPerson")
+    end function
+
+    sub rememberPerson(id as string)
+        createObject("roRegistrySection", "app").write("lastPerson", id)
+        createObject("roRegistry").flush()
+    end sub
+
+    sub deleteProfile(id as string)
+        registry = createObject("roRegistry")
+        registry.delete(settings.PROFILE_SECTION + id)
+        registry.flush()
+    end sub
+
+end namespace

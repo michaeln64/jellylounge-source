@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Who made it, in small capitals on the accent colour. -->
+<component name="StudioLabel" extends="Group">
+  <script type="text/brighterscript" uri="StudioLabel.bs" />
+  <interface>
+    <field id="studio" type="string" onChange="onStudioChange" />
+  </interface>
+  <children>
+    <Poster id="back" uri="pkg:/images/label.9.png" height="34" />
+    <Label id="name" height="34" vertAlign="center" translation="[10, 0]" />
+  </children>
+</component>

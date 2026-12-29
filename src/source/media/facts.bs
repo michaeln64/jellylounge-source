@@ -1,0 +1,144 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/playback/ticks.bs"
+import "pkg:/source/theme/text.bs"
+
+' What the app says about a title: how long it is, how old, what kind.
+namespace media
+
+    const DOT = "  •  "
+    const FIRST_ASIAN_LETTER = 11904
+
+    function episodeName(item as object) as string
+        number = media.episodeNumber(item)
+        name = textOrNothing(item.Name)
+        readable = theme.readable(name)
+        if readable = "" and number = "" then return name
+        return `${number} ${readable}`.trim()
+    end function
+
+    function episodeNumber(item as object) as string
+        if not isWhole(item.ParentIndexNumber) or not isWhole(item.IndexNumber) then return ""
+        return `S${item.ParentIndexNumber}:E${item.IndexNumber}`
+    end function
+
+    ' A date the way this Roku writes them, or nothing
+    function dayOf(moment as string) as string
+        if moment = "" then return ""
+        day = createObject("roDateTime")
+        day.fromISO8601String(moment)
+        return day.asDateStringLoc("medium")
+    end function
+
+    function timeLeft(item as object) as string
+        position = item.UserData?.PlaybackPositionTicks
+        if not isNumber(position) or position <= 0 or not isNumber(item.RunTimeTicks) then return ""
+        minutes = cint(playback.ticksToSeconds(item.RunTimeTicks - position) / 60)
+        if minutes < 1 then minutes = 1
+        return theme.fillIn(tr("{0} left"), media.duration(minutes))
+    end function
+
+    function duration(minutes as integer) as string
+        if minutes < 60 then return theme.fillIn(tr("{0}m"), minutes.toStr())
+        return theme.fillIn(tr("{0}h {1}m"), (minutes \ 60).toStr(), (minutes mod 60).toStr())
+    end function
+
+    function lengthOf(item as object) as string
+        if item.Type = "Series"
+            if isWhole(item.ChildCount) and item.ChildCount > 0 then return media.counted(item.ChildCount, tr("1 season"), tr("{0} seasons"))
+        else if isNumber(item.RunTimeTicks)
+            ' Better nothing than "0m" for a length of 0
+            if item.RunTimeTicks <= 0 then return ""
+            minutes = cint(playback.ticksToSeconds(item.RunTimeTicks) / 60)
+            if minutes < 1 then minutes = 1
+            return media.duration(minutes)
+        end if
+        return ""
+    end function
+
+    function counted(count as integer, one as string, many as string) as string
+        if count = 1 then return one
+        return theme.fillIn(many, count.toStr())
+    end function
+
+    function yearOf(item as object) as string
+        if isWhole(item.ProductionYear) then return item.ProductionYear.toStr()
+        return ""
+    end function
+
+    function genreOf(item as object) as string
+        if type(item.Genres) = "roArray" and isText(item.Genres[0]) then return item.Genres[0]
+        return ""
+    end function
+
+    ' The first studio with a name this Roku can write
+    function studioOf(item as object) as string
+        if type(item.Studios) <> "roArray" then return ""
+        for each studio in item.Studios
+            if type(studio) = "roAssociativeArray"
+                name = media.withoutBoxes(textOrNothing(studio.Name))
+                if name <> "" then return name
+            end if
+        end for
+        return ""
+    end function
+
+    ' Roku draws boxes for Chinese, Japanese and Korean letters, and for the others that theme.isMissing knows. Studios often
+    ' have their name in one of those and in English, so the English part is enough. theme.readable would drop the whole
+    ' name when the English part is the shorter one.
+    function withoutBoxes(words as string) as string
+        readable = ""
+        for each letter in words.split("")
+            code = asc(letter)
+            if code >= media.FIRST_ASIAN_LETTER or theme.isMissing(code) then readable += " " else readable += letter
+        end for
+        if readable = words then return words
+        readable = createObject("roRegex", "\(\s*\)", "").replaceAll(readable, " ")
+        readable = createObject("roRegex", "\s+", "").replaceAll(readable, " ")
+        return createObject("roRegex", "^[\s,/(-]+|[\s,/(-]+$", "").replaceAll(readable, "")
+    end function
+
+    ' What a FactsLine shows: how many of five stars, a few facts in order, the age rating, and the
+    ' quality of the file
+    function newFacts(words as object, rating = "" as string) as object
+        known = []
+        for each fact in words
+            if fact <> "" then known.push(fact)
+        end for
+        return { stars: 0, words: known, rating: rating, quality: [] }
+    end function
+
+    ' Jellyfin's ratings go up to ten
+    function starsOf(item as object) as integer
+        if not isNumber(item.CommunityRating) or item.CommunityRating <= 0 then return 0
+        stars = cint(item.CommunityRating / 2)
+        if stars > 5 then return 5
+        return stars
+    end function
+
+    ' The same facts for the screen reader
+    function spoken(facts as object) as string
+        said = []
+        if facts.stars > 0 then said.push(theme.fillIn(tr("{0} of 5 stars"), facts.stars.toStr()))
+        said.append(facts.words)
+        if facts.rating <> "" then said.push(facts.rating)
+        return said.join(". ")
+    end function
+
+    function joined(facts as object) as string
+        known = []
+        for each fact in facts
+            if fact <> "" then known.push(fact)
+        end for
+        return known.join(media.DOT)
+    end function
+
+    ' "AR" for Ada Reed
+    function initialsOf(name as string) as string
+        initials = ""
+        for each word in name.trim().tokenize(" ")
+            if len(initials) < 2 then initials += ucase(left(word, 1))
+        end for
+        return initials
+    end function
+
+end namespace

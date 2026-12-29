@@ -1,0 +1,183 @@
+import "pkg:/source/qrCode/errorCorrection.bs"
+
+' QR codes as set out in ISO/IEC 18004, as far as a sign-in address needs: plain bytes, medium
+' error correction, sizes 1 to 6 (up to 106 characters) and a single mask.
+namespace qrCode
+
+    ' The format bits for medium error correction and mask 0
+    const FORMAT_BITS = "101010000010010"
+
+    ' For each size: how many blocks the data is split into, the bytes in each, and the error
+    ' correction bytes added to each
+    function blockSizes() as object
+        return [
+            { blocks: 1, data: 16, correction: 10 },
+            { blocks: 1, data: 28, correction: 16 },
+            { blocks: 1, data: 44, correction: 26 },
+            { blocks: 2, data: 32, correction: 18 },
+            { blocks: 2, data: 43, correction: 24 },
+            { blocks: 4, data: 27, correction: 16 }
+        ]
+    end function
+
+    ' Gives the code as rows of true (dark) and false (light), or invalid if the text is too long.
+    function encode(text as string) as dynamic
+        bytes = createObject("roByteArray")
+        bytes.fromAsciiString(text)
+
+        size = 0
+        for each layout in blockSizes()
+            size++
+            ' The mode, the length and the four bits that close the text take two bytes between them
+            if bytes.count() + 2 <= layout.blocks * layout.data
+                grid = emptyGrid(size)
+                placeData(grid, withCorrection(toCodewords(bytes, layout.blocks * layout.data), layout))
+                return grid.dark
+            end if
+        end for
+        return invalid
+    end function
+
+    ' A 4-bit mode and an 8-bit length come first, so every byte of text straddles two codewords
+    function toCodewords(bytes as object, capacity as integer) as object
+        codewords = [&h40 or (bytes.count() >> 4)]
+        low = bytes.count() and 15
+        for each byte in bytes
+            codewords.push((low << 4) or (byte >> 4))
+            low = byte and 15
+        end for
+        codewords.push(low << 4)
+
+        filler = [&hEC, &h11]
+        turn = 0
+        while codewords.count() < capacity
+            codewords.push(filler[turn])
+            turn = 1 - turn
+        end while
+        return codewords
+    end function
+
+    function withCorrection(codewords as object, layout as object) as object
+        blocks = []
+        corrections = []
+        for i = 0 to layout.blocks - 1
+            block = codewords.slice(i * layout.data, (i + 1) * layout.data)
+            blocks.push(block)
+            corrections.push(qrCode.correctionBytes(block, layout.correction))
+        end for
+
+        interleaved = interleave(blocks)
+        interleaved.append(interleave(corrections))
+        return interleaved
+    end function
+
+    function interleave(blocks as object) as object
+        interleaved = []
+        for i = 0 to blocks[0].count() - 1
+            for each block in blocks
+                interleaved.push(block[i])
+            end for
+        end for
+        return interleaved
+    end function
+
+    function emptyGrid(size as integer) as object
+        width = 17 + 4 * size
+        grid = { width: width, dark: [], isFixed: [] }
+        for row = 0 to width - 1
+            grid.dark.push(createObject("roArray", width, false))
+            grid.isFixed.push(createObject("roArray", width, false))
+            for column = 0 to width - 1
+                grid.dark[row][column] = false
+                grid.isFixed[row][column] = false
+            end for
+        end for
+
+        for i = 0 to width - 1
+            setFixed(grid, 6, i, i mod 2 = 0)
+            setFixed(grid, i, 6, i mod 2 = 0)
+        end for
+        placeFinder(grid, 3, 3)
+        placeFinder(grid, 3, width - 4)
+        placeFinder(grid, width - 4, 3)
+        if size > 1 then placeAlignment(grid, width - 7)
+        placeFormat(grid)
+        return grid
+    end function
+
+    sub setFixed(grid as object, row as integer, column as integer, isDark as boolean)
+        if row < 0 or column < 0 or row >= grid.width or column >= grid.width then return
+        grid.dark[row][column] = isDark
+        grid.isFixed[row][column] = true
+    end sub
+
+    ' One of the three big corner squares, with the light border around it
+    sub placeFinder(grid as object, centreRow as integer, centreColumn as integer)
+        for y = -4 to 4
+            for x = -4 to 4
+                ring = larger(abs(x), abs(y))
+                setFixed(grid, centreRow + y, centreColumn + x, ring <> 2 and ring <> 4)
+            end for
+        end for
+    end sub
+
+    sub placeAlignment(grid as object, centre as integer)
+        for y = -2 to 2
+            for x = -2 to 2
+                setFixed(grid, centre + y, centre + x, larger(abs(x), abs(y)) <> 1)
+            end for
+        end for
+    end sub
+
+    function larger(a as integer, b as integer) as integer
+        if a > b then return a
+        return b
+    end function
+
+    ' The format is written twice: around the top left corner, and split between the other two
+    sub placeFormat(grid as object)
+        last = grid.width - 1
+        aroundCorner = [[8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8], [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8]]
+        for i = 0 to 14
+            isDark = mid(qrCode.FORMAT_BITS, i + 1, 1) = "1"
+            setFixed(grid, aroundCorner[i][0], aroundCorner[i][1], isDark)
+            if i < 7
+                setFixed(grid, last - i, 8, isDark)
+            else
+                setFixed(grid, 8, last - 14 + i, isDark)
+            end if
+        end for
+        setFixed(grid, last - 7, 8, true)
+    end sub
+
+    ' Data runs up and down the grid in strips two squares wide, starting at the bottom right
+    sub placeData(grid as object, codewords as object)
+        bit = 0
+        isGoingUp = true
+        right = grid.width - 1
+        while right > 0
+            if right = 6 then right = 5
+            for i = 0 to grid.width - 1
+                row = i
+                if isGoingUp then row = grid.width - 1 - i
+                for column = right to right - 1 step -1
+                    if not grid.isFixed[row][column]
+                        isMasked = (row + column) mod 2 = 0
+                        grid.dark[row][column] = isBitSet(codewords, bit) <> isMasked
+                        bit++
+                    end if
+                end for
+            end for
+            isGoingUp = not isGoingUp
+            right -= 2
+        end while
+    end sub
+
+    function isBitSet(codewords as object, bit as integer) as boolean
+        codeword = codewords[bit \ 8]
+        ' Sizes 2 to 6 have seven squares more than there are bits. Those count as 0
+        if codeword = invalid then return false
+        return ((codeword >> (7 - bit mod 8)) and 1) = 1
+    end function
+
+end namespace

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="AppScene" extends="Scene">
+  <script type="text/brighterscript" uri="AppScene.bs" />
+  <interface>
+    <!-- Called once, with what deepLink.read made of how Roku started the app -->
+    <function name="start" />
+    <!-- A link that comes while the app is open -->
+    <function name="openLink" />
+    <!-- Called with a MemoryLevel -->
+    <function name="freeMemory" />
+    <!-- What dialogs.say opens -->
+    <function name="showPopUp" />
+    <function name="closePopUp" />
+  </interface>
+  <children>
+    <Group id="screens" />
+    <ServerTask id="serverTask" />
+    <Timer id="early" duration="0.1" />
+    <!-- The same picture that Roku shows while the app starts, so nobody sees one change into the other -->
+    <Poster id="splash" uri="pkg:/images/splash-fhd.jpg" width="1920" height="1080" loadSync="true" />
+    <Entrance id="entrance" />
+    <Animation id="uncover" duration="0.35" easeFunction="linear">
+      <FloatFieldInterpolator key="[0, 1]" keyValue="[1, 0]" fieldToInterp="splash.opacity" />
+    </Animation>
+  </children>
+</component>

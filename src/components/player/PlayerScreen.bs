@@ -1,0 +1,489 @@
+import "pkg:/components/player/playerSeeking.bs"
+import "pkg:/components/player/playerTracks.bs"
+import "pkg:/components/player/playerUpNext.bs"
+import "pkg:/source/api/signInProblem.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/playback/captions.bs"
+import "pkg:/source/playback/reports.bs"
+import "pkg:/source/playback/stream.bs"
+import "pkg:/source/playback/tracks.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const REPLAY_SECONDS = 15
+const LINE_TOP = 850
+const NOTHING_SKIPPED = -1
+const SEEN_SHARE = 0.9
+
+sub init()
+    look = theme.builtIn()
+    for each id in ["video", "film", "controls", "title", "under", "line", "buttons", "skip", "panel", "upNext", "notice", "waiting", "hide", "report", "settle", "hold", "waitDelay", "fade", "fadeTo", "skipTo", "skipShade", "shadeTo"]
+        m[id] = m.top.findNode(id)
+    end for
+    side = look.margins.side
+    theme.styleText(m.title, look.textSizes.title, look.colors.text)
+    theme.styleText(m.under, look.textSizes.facts, look.colors.softText)
+    m.title.translation = [side, LINE_TOP - 152]
+    m.under.translation = [side, LINE_TOP - 74]
+    for each shade in ["topShade", "bottomShade"]
+        m.top.findNode(shade).blendColor = look.colors.background
+    end for
+    m.skipShade.blendColor = look.colors.background
+    m.line.translation = [side, LINE_TOP]
+    m.buttons.translation = [side, LINE_TOP + 78]
+    m.notice.translation = [side, 440]
+    m.waiting.translation = [924, 504]
+    m.waiting.poster.blendColor = look.colors.accent
+    m.audioGuide = createObject("roAudioGuide")
+
+    m.position = 0
+    m.speed = 0
+    m.heldFor = 0
+    m.direction = 1
+    m.isScrubbing = false
+    m.isPlaying = false
+    m.areShown = false
+    m.wasPaused = false
+    m.hasStarted = false
+    m.isReady = false
+    m.isLoading = false
+    m.isWaiting = false
+    m.hasSkipped = false
+    m.skips = []
+    m.skippedFrom = NOTHING_SKIPPED
+    m.lookedAt = {}
+    ' The sheets of small pictures that have been asked for
+    m.sheets = []
+
+    m.video.observeField("state", "onState")
+    m.video.observeField("position", "onPosition")
+    m.video.observeField("availableAudioTracks", "applySound")
+    m.buttons.observeField("pressed", "onButton")
+    ' The row takes Left and Right itself, so this is how the page hears that somebody is still choosing
+    m.buttons.observeField("focusedId", "stayFor")
+    m.skip.observeField("pressed", "onSkip")
+    m.panel.observeField("chosen", "onTrackChosen")
+    m.upNext.observeField("pressed", "onUpNext")
+    m.notice.observeField("retry", "tryAgain")
+    m.hide.observeField("fire", "hideControls")
+    m.report.observeField("fire", "reportProgress")
+    m.settle.observeField("fire", "onSettled")
+    m.hold.observeField("fire", "onHold")
+    m.waitDelay.observeField("fire", "onWaitDelay")
+    m.captions = m.video.globalCaptionMode
+    m.video.observeField("globalCaptionMode", "onCaptions")
+    m.askedFor = ""
+    m.video.observeField("currentSubtitleTrack", "onCaptionTrack")
+end sub
+
+sub onDetailsChange()
+    m.profile = m.top.details.profile
+    m.top.serverTask.observeField("player", "onPlayer")
+    m.top.serverTask.observeField("playerExtras", "onPlayerExtras")
+    m.top.serverTask.observeField("sheet", "onSheet")
+    load({ id: m.top.details.id, start: m.top.details.start })
+end sub
+
+' The page closes with Back, and this is where it hears of it
+sub onVisibleChange()
+    if m.top.visible then return
+    ' "Up next" counts down on a timer of its own, and at zero it would start the next episode on a page that's gone
+    m.upNext.visible = false
+    stopPlaying()
+    playback.putCaptionsBack(m.video)
+end sub
+
+' The wish is { id }, and { start, audio, subtitles, subtitlesToTry, isConverted, isFileUnread } to carry on differently.
+' subtitlesToTry keeps the ones to fall back on, as subtitles alone looks like somebody's own choice. isFileUnread means this
+' Roku's list of the subtitles in the file doesn't match the server's, so they come from the server instead
+sub load(wish as object)
+    m.wish = wish
+    m.isLoading = true
+    ' An answer about subtitles would start the film once more while this load is on its way
+    stopLooking()
+    stopMoving()
+    m.isScrubbing = false
+    m.line.isScrubbing = false
+    m.notice.words = ""
+    m.upNext.visible = false
+    showWaiting(true)
+    request = { profileId: m.profile.id }
+    request.append(wish)
+    ask("loadPlayer", request)
+end sub
+
+sub showWaiting(isWaiting as boolean)
+    ' Loading turns into buffering, and a spinner that's up or on its way stays as it is
+    if isWaiting and m.isWaiting then return
+    m.isWaiting = isWaiting
+    m.waiting.visible = false
+    m.waitDelay.control = "stop"
+    if isWaiting then m.waitDelay.control = "start"
+end sub
+
+sub onWaitDelay()
+    m.waiting.visible = true
+end sub
+
+sub onPlayer(event as object)
+    answer = event.getData()
+    if not isForThisVisit(answer) then return
+    if answer.problem = SignInProblem.ENDED
+        openScreen("ProfilesScreen", { problem: answer.problem, profile: m.profile })
+        return
+    else if isValid(answer.problem)
+        showProblem()
+        return
+    end if
+
+    m.isLoading = false
+    m.hasSkipped = false
+    if answer.id <> m.playing?.id
+        m.sheets = []
+        m.sinceNoSheet = invalid
+        m.line@.clearSheets()
+    end if
+    m.playing = answer
+    m.position = answer.startAt
+    if answer.id <> m.extrasOf
+        m.following = invalid
+        m.skips = []
+        m.skippedFrom = NOTHING_SKIPPED
+        showSkip()
+    end if
+    theme.write(m.title, answer.title)
+    theme.write(m.under, answer.under)
+    m.line.length = answer.length
+    m.line.position = m.position
+    m.wasPaused = false
+    showButtons(true)
+    m.buttons@.focusOn("play")
+
+    m.isListed = answer.content.subtitleTracks.count() > 0
+    m.video.content = answer.content
+    m.video.control = "play"
+    m.isReady = false
+    showControls()
+end sub
+
+' With a picture that's already going, the first button pauses
+sub showButtons(isPlaying as boolean)
+    m.isPlaying = isPlaying
+    main = { id: "play", title: tr("Pause"), icon: "pause", isMain: true }
+    if not isPlaying then main = { id: "play", title: tr("Play"), icon: "play", isMain: true }
+    buttons = [main, { id: "startOver", title: tr("Start over"), icon: "start-over" }]
+    if isValid(m.following) then buttons.push({ id: "following", title: tr("Next episode"), icon: "next" })
+    ' The first line only says "Off"
+    if playback.subtitleLines(m.playing.subtitles, playback.NO_TRACK).lines.count() > 1 then buttons.push({ id: "subtitles", title: tr("Subtitles"), icon: "subtitles", isOn: m.playing.subtitleIndex <> playback.NO_TRACK })
+    if m.playing.audio.count() > 1 then buttons.push({ id: "audio", title: tr("Audio"), icon: "audio" })
+    ' The row keeps the focus by place, and "Next episode" arrives later and moves the ones after it along
+    focused = m.buttons.focusedId
+    m.buttons.buttons = buttons
+    m.buttons@.focusOn(focused)
+end sub
+
+sub onPlayerExtras(event as object)
+    answer = event.getData()
+    if not isForThisVisit(answer) or answer.id <> m.playing?.id then return
+    m.extrasOf = answer.id
+    m.following = answer.following
+    if isValid(m.following) then m.upNext.episode = m.following
+    m.skips = answer.skips
+    showButtons(m.isPlaying)
+    showSkip()
+end sub
+
+sub onState(event as object)
+    state = event.getData()
+    if state = "playing"
+        showWaiting(false)
+        if not m.isReady
+            ' Any sooner, and Roku's player never gets going
+            m.isReady = true
+            showSubtitles()
+            ' Some subtitles need another stream, and that one says when it's playing too
+            if m.isLoading then return
+            applySound()
+        end if
+        learnLength()
+        if not m.hasStarted
+            m.hasStarted = true
+            m.top.isReady = true
+            sendReport(ReportKind.STARTED)
+            m.report.control = "start"
+        end if
+        if not m.isPlaying then showButtons(true)
+        stayFor()
+    else if state = "paused"
+        showWaiting(false)
+        ' Looking for a place pauses it too, and that's not for the server to know
+        if not m.isScrubbing and m.isPlaying then showButtons(false)
+    else if state = "buffering"
+        ' This can come after an error
+        if not m.notice.visible then showWaiting(true)
+    else if state = "finished"
+        ' Roku says this after an error too, when another way to play it is already being looked for
+        if not m.isLoading and not m.notice.visible then onFinished()
+    else if state = "error"
+        if not m.isLoading then onError()
+    end if
+end sub
+
+' The server doesn't know how long some files are
+sub learnLength()
+    if m.playing.length > 0 or m.video.duration <= 0 then return
+    m.playing.length = int(m.video.duration)
+    m.line.length = m.playing.length
+end sub
+
+sub onPosition(event as object)
+    ' Roku says 0 until a film gets going, and the next skip would count from there
+    if m.isLoading or not m.isReady then return
+    m.position = int(event.getData())
+    getPictureReady()
+    if not m.isScrubbing then m.line.position = m.position
+    showSkip()
+end sub
+
+' A file that this Roku said it could play may still not work, so the server gets to convert it once
+sub onError()
+    m.report.control = "stop"
+    if m.hasStarted then sendReport(ReportKind.STOPPED)
+    m.hasStarted = false
+    ' The server calls it converted when it only changed the sound. The picture can still be too much for this Roku
+    if m.wish.isConverted <> true
+        load({ id: m.playing.id, start: m.position, audio: m.playing.audioIndex, subtitles: m.playing.subtitleIndex, subtitlesToTry: m.playing.subtitlesToTry, isConverted: true })
+    else
+        showProblem()
+    end if
+end sub
+
+sub showProblem()
+    ' The notice takes the focus, and a pop-up without it stays up with no way to close it
+    m.top.getScene()@.closePopUp(invalid)
+    m.isLoading = false
+    m.isReady = false
+    stopLooking()
+    ' The notice gets every key from here on, the release of a held arrow too
+    stopMoving()
+    m.isScrubbing = false
+    m.line.isScrubbing = false
+    showSkip()
+    m.panel.visible = false
+    m.upNext.visible = false
+    showWaiting(false)
+    hideControls()
+    m.notice.canRetry = true
+    m.notice.words = tr("This didn't play. The file may be damaged, or the server may be too busy to convert it for your Roku.")
+    m.notice.setFocus(true)
+end sub
+
+sub tryAgain()
+    ' Roku won't move the focus from a part of the page to the page itself
+    m.film.setFocus(true)
+    load(m.wish)
+end sub
+
+sub onFinished()
+    ' Half a download ends early. Somebody who has seen that much hasn't seen the film, and isn't ready for the next episode
+    isCutShort = m.playing.length > 0 and m.position < m.playing.length * SEEN_SHARE
+    if m.playing.length > 0 and not isCutShort then m.position = m.playing.length
+    finishReports()
+    showWaiting(false)
+    m.top.getScene()@.closePopUp(invalid)
+    if isCutShort or not isValid(m.following)
+        goBack()
+        return
+    end if
+    m.panel.visible = false
+    hideControls()
+    ' It can be counting already, and goes on
+    if m.upNext.visible and m.upNext.isCounting
+        m.upNext.isOver = true
+    else
+        m.upNext.visible = false
+        openUpNext(true, true)
+    end if
+end sub
+
+sub sendReport(kind as string)
+    m.top.serverTask.report = {
+        profileId: m.profile.id,
+        kind: kind,
+        itemId: m.playing.id,
+        sourceId: m.playing.sourceId,
+        sessionId: m.playing.sessionId,
+        method: m.playing.method,
+        seconds: m.position,
+        isPaused: not m.isPlaying,
+        audio: m.playing.audioIndex,
+        subtitles: m.playing.subtitleIndex,
+        sentAt: upTime(0)
+    }
+end sub
+
+sub reportProgress()
+    if m.hasStarted then sendReport(ReportKind.PROGRESS)
+end sub
+
+sub finishReports()
+    m.report.control = "stop"
+    if m.hasStarted then sendReport(ReportKind.STOPPED)
+    m.hasStarted = false
+end sub
+
+sub stopPlaying()
+    for each timer in [m.hide, m.settle, m.hold]
+        timer.control = "stop"
+    end for
+    showWaiting(false)
+    m.isScrubbing = false
+    m.speed = 0
+    stopLooking()
+    finishReports()
+    m.video.control = "stop"
+end sub
+
+sub showControls()
+    fadeControls(1)
+    if m.panel.visible or m.upNext.visible or m.notice.isInFocusChain() then return
+    if not m.controls.isInFocusChain() then m.buttons.setFocus(true)
+    stayFor()
+end sub
+
+' Paused, or looking for a place, they stay
+sub stayFor()
+    m.hide.control = "stop"
+    if m.isPlaying and not m.isScrubbing and not m.panel.visible then m.hide.control = "start"
+end sub
+
+sub hideControls()
+    m.hide.control = "stop"
+    fadeControls(0)
+    away = m.film
+    if m.skip.visible then away = m.skip
+    if m.controls.isInFocusChain()
+        away.setFocus(true)
+    else if isValid(m.lastFocus) and (m.lastFocus.isSameNode(m.buttons) or m.lastFocus.isSameNode(m.line))
+        ' A pop-up has the focus, and the page gives it back to what had it before. To Roku, faded buttons are still visible
+        m.lastFocus = away
+    end if
+end sub
+
+sub fadeControls(target as float)
+    m.areShown = target = 1
+    m.fade.control = "stop"
+    m.fadeTo.keyValue = [m.controls.opacity, target]
+    m.skipTo.keyValue = [m.skip.translation, [m.skip.translation[0], skipTop()]]
+    m.shadeTo.keyValue = [m.skipShade.opacity, shadeOf(m.areShown)]
+    m.fade.control = "start"
+end sub
+
+sub onButton(event as object)
+    if m.isLoading then return
+    button = event.getData()
+    if button = "play"
+        playOrPause()
+    else if button = "startOver"
+        seekTo(0)
+    else if button = "following"
+        playFollowing()
+    else
+        openPanel(button)
+    end if
+end sub
+
+sub playOrPause()
+    if m.isPlaying
+        m.isPlaying = false
+        m.video.control = "pause"
+    else
+        m.isPlaying = true
+        m.video.control = "resume"
+    end if
+    showButtons(m.isPlaying)
+    reportProgress()
+    stayFor()
+end sub
+
+sub focusFirst()
+    m.film.setFocus(true)
+end sub
+
+function onKeyEvent(key as string, isDown as boolean) as boolean
+    if key = "options" or not isValid(m.playing) or m.notice.isInFocusChain() then return false
+    if m.upNext.visible
+        isFilmKey = (key = "play" or key = "replay" or key = "rewind" or key = "fastforward")
+        if m.upNext.isOver or not isDown or not isFilmKey then return false
+        ' Over the credits the film is still going, so these do what they always do, without "Up next" in the way
+        closeUpNext()
+    end if
+    ' Nothing here is about the film that's on its way, but an open list still closes
+    if m.isLoading and not (key = "back" and m.panel.visible) then return key <> "back"
+    if not isDown
+        if key = "left" or key = "right" then letGo()
+        return true
+    end if
+
+    if key = "back"
+        if m.panel.visible and m.panel.tracks.kind = "more"
+            openPanel("subtitles")
+        else if m.panel.visible
+            closePanel()
+        else if m.isScrubbing
+            cancelScrub()
+        else
+            return false
+        end if
+        return true
+    end if
+    if m.panel.visible then return true
+    ' "Skip" is beside the line, not on it, so there's nowhere to go from it but down
+    if m.areShown and m.skip.hasFocus() and (key = "left" or key = "right" or key = "up")
+        stayFor()
+        return true
+    end if
+
+    if key = "play" or key = "OK"
+        if m.isScrubbing
+            finishScrub()
+        else if key = "play" or (m.areShown and m.line.hasFocus() and not hasJustSettled())
+            playOrPause()
+        end if
+        showControls()
+    else if key = "left" or key = "right"
+        direction = 1
+        if key = "left" then direction = -1
+        ' The buttons keep these to themselves until their ends
+        if m.areShown and m.buttons.hasFocus()
+            showControls()
+            return true
+        end if
+        showControls()
+        pressArrow(direction)
+    else if key = "rewind" or key = "fastforward"
+        direction = 1
+        if key = "rewind" then direction = -1
+        showControls()
+        pressSpeed(direction)
+    else if key = "replay"
+        if m.isScrubbing then cancelScrub()
+        target = m.position - REPLAY_SECONDS
+        if target < 0 then target = 0
+        seekTo(target)
+        showControls()
+    else if key = "up" and m.areShown
+        if m.line.hasFocus() and m.skip.visible then m.skip.setFocus(true) else m.line.setFocus(true)
+        stayFor()
+    else if key = "down" and m.areShown and m.skip.hasFocus()
+        m.line.setFocus(true)
+        stayFor()
+    else if key = "down" and m.areShown and m.line.hasFocus()
+        if m.isScrubbing then finishScrub()
+        m.buttons.setFocus(true)
+        stayFor()
+    else
+        showControls()
+    end if
+    return true
+end function

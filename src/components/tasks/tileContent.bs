@@ -1,0 +1,64 @@
+import "pkg:/source/api/items.bs"
+import "pkg:/source/api/send.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/settings/childLock.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+
+' What the pages' loading code has in common: asking for lists, and turning tiles into content.
+
+const LIST_SECONDS = 15
+
+' Everything the pages show comes through here, so this is where child lock works
+function getAll(connection as object, paths as object) as object
+    if not connection.isChildLocked then return sendPaths(connection, paths)
+
+    narrowed = []
+    for each path in paths
+        narrowed.push(childLock.narrow(path))
+    end for
+    answers = sendPaths(connection, narrowed)
+    shows = {}
+    ids = childLock.showsIn(answers)
+    if ids.count() > 0 then shows = childLock.allowedShows(sendPaths(connection, [childLock.showsPath(ids, connection.userId)])[0])
+    childLock.removeOthers(answers, shows)
+    return answers
+end function
+
+function sendPaths(connection as object, paths as object) as object
+    requests = []
+    for each path in paths
+        requests.push({ method: "GET", url: connection.server + path, connection: connection })
+    end for
+    return api.sendAll(requests, LIST_SECONDS, hasLeft)
+end function
+
+' A row with no tiles is left out
+sub addTiles(content as object, title as string, shape as string, tiles as object, server as string)
+    if tiles.count() = 0 then return
+    rowNode = content.createChild("ContentNode")
+    rowNode.update({ title: title, shape: shape }, true)
+    fillWithTiles(rowNode, tiles, theme.builtIn().tileSizes[shape], server)
+end sub
+
+sub fillWithTiles(content as object, tiles as object, size as object, server as string)
+    for each tile in tiles
+        if isValid(tile.picture) then tile.hdPosterUrl = api.pictureUrl(server, tile.picture, size)
+        tile.delete("picture")
+        content.createChild("ContentNode").update(tile, true)
+    end for
+end sub
+
+' The picture that fills the page behind a list while its tile is in focus
+sub addBackdrops(tiles as object, server as string)
+    size = theme.builtIn().bannerPicture
+    for each tile in tiles
+        tile.backdropUri = ""
+        if isValid(tile.backdrop) then tile.backdropUri = api.pictureUrl(server, tile.backdrop, size)
+        tile.delete("backdrop")
+    end for
+end sub
+
+function min(a as integer, b as integer) as integer
+    if a < b then return a
+    return b
+end function

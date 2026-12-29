@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="TitleScreen" extends="Screen">
+  <script type="text/brighterscript" uri="TitleScreen.bs" />
+  <children>
+    <Backdrop id="backdrop" size="[1344, 994]" isHeld="true" />
+    <StarHint id="starHint" />
+    <Group id="above" opacity="0">
+      <RoundPhoto id="photo" visible="false" />
+      <LayoutGroup id="info" vertAlignment="bottom">
+        <Poster id="logo" />
+        <Label id="name" width="1000" wrap="true" maxLines="2" />
+        <Label id="subtitle" width="1000" />
+        <FactsLine id="facts" />
+        <Label id="overview" width="1020" wrap="true" maxLines="4" lineSpacing="7" />
+        <CreditLines id="credits" />
+      </LayoutGroup>
+      <ButtonRow id="more" kind="MoreButton" visible="false" />
+      <ButtonRow id="actions" kind="ActionButton" />
+      <ButtonRow id="seasons" kind="TabButton" gap="32" canHold="true" />
+    </Group>
+    <Notice id="notice" />
+    <TileRows id="rows" isHeld="true" />
+    <Animation id="slide" duration="0.5" easeFunction="outCubic">
+      <FloatFieldInterpolator id="slideTo" key="[0, 1]" fieldToInterp="rows.slid" />
+    </Animation>
+    <Animation id="scroll" duration="0.4" easeFunction="outCubic">
+      <Vector2DFieldInterpolator id="scrollWords" key="[0, 1]" fieldToInterp="above.translation" />
+      <FloatFieldInterpolator id="scrollRows" key="[0, 1]" fieldToInterp="rows.lowTop" />
+    </Animation>
+    <Animation id="appear" duration="0.45" easeFunction="linear">
+      <FloatFieldInterpolator key="[0, 1]" keyValue="[0, 1]" fieldToInterp="above.opacity" />
+    </Animation>
+    <Entrance id="entrance" />
+  </children>
+</component>

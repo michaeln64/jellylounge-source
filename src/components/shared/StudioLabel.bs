@@ -1,0 +1,17 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+sub init()
+    look = theme.builtIn()
+    m.back = m.top.findNode("back")
+    m.name = m.top.findNode("name")
+    m.top.visible = false
+    m.back.blendColor = look.colors.accent
+    theme.styleText(m.name, look.textSizes.badge, look.colors.textOnAccent, Weight.BOLD)
+end sub
+
+sub onStudioChange()
+    m.top.visible = m.top.studio <> ""
+    theme.write(m.name, theme.capitals(m.top.studio))
+    m.back.width = m.name.boundingRect().width + 20
+end sub

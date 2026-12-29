@@ -1,0 +1,51 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/settings/pinCode.bs"
+
+' What a PIN and child lock let somebody do. Nothing here asks the server or saves anything
+namespace lockRules
+
+    ' Wrong PINs before the first wait. Enough for somebody who's trying to remember theirs
+    const FREE_MISSES = 5
+    ' Seconds. Any longer, and a child could keep a parent out by getting it wrong on purpose
+    const WAIT_AFTER_MISS = 60
+
+    ' misses is how many wrong PINs there have been in a row, and waitUntil the moment the next one is looked at.
+    ' They aren't saved, because starting the app again takes long enough to slow guessing down
+    function noTries() as object
+        return { misses: 0, waitUntil: 0 }
+    end function
+
+    function isWaiting(tries as object, seconds as float) as boolean
+        return seconds < tries.waitUntil
+    end function
+
+    ' From the fifth wrong one, each costs a wait
+    function afterMiss(tries as object, seconds as float) as object
+        missed = { misses: tries.misses + 1, waitUntil: 0 }
+        if missed.misses >= lockRules.FREE_MISSES then missed.waitUntil = seconds + lockRules.WAIT_AFTER_MISS
+        return missed
+    end function
+
+    ' Child lock can't be on without a PIN, or anybody could turn it off
+    sub change(profile as object, wanted as object)
+        if pinCode.isPin(wanted.newPin) then profile.pin = pinCode.scramble(wanted.newPin)
+        if wanted.isPinRemoved = true then profile.pin = ""
+        if isValid(wanted.isChildLocked) then profile.childLock = ""
+        if wanted.isChildLocked = true and profile.pin <> "" then profile.childLock = "on"
+        if profile.pin = "" then profile.childLock = ""
+    end sub
+
+    ' Signing in again leaves the PIN and child lock as they were, unless it was to forget that same profile's PIN.
+    ' Somebody can have been saved more than once. Then a PIN that's been kept only makes way for one with child lock
+    sub keep(profile as object, saved as object, forgottenPinFor as string)
+        if saved.id = forgottenPinFor then return
+        if profile.pin <> "" and saved.childLock = "" then return
+        profile.append({ pin: saved.pin, childLock: saved.childLock })
+    end sub
+
+    ' Whether this sign-in would turn child lock off. saved is the profile whose PIN was forgotten, if there is one
+    function opensChildLock(saved as dynamic, userId as string) as boolean
+        return isValid(saved) and saved.childLock <> "" and saved.userId = userId
+    end function
+
+end namespace

@@ -1,0 +1,126 @@
+import "pkg:/source/api/address.bs"
+import "pkg:/source/isValid.bs"
+
+enum ServerProblem
+    NONE = "none"
+    BAD_ADDRESS = "badAddress"
+    UNREACHABLE = "unreachable"
+    BAD_CERTIFICATE = "badCertificate"
+    MOVED = "moved"
+    NOT_JELLYFIN = "notJellyfin"
+    NOT_READY = "notReady"
+    TOO_OLD = "tooOld"
+end enum
+
+namespace api
+
+    const INFO_PATH = "/System/Info/Public"
+    const OLDEST_MAJOR = 10
+    const OLDEST_MINOR = 11
+
+    ' Picks the server from the answers to every address that was tried, which come best first.
+    ' A bad certificate ends the search: falling back to http there would let anyone on the way
+    ' force an unencrypted connection.
+    function chooseServer(answers as object) as object
+        problem = { problem: ServerProblem.UNREACHABLE }
+        for each answer in answers
+            server = readServer(answer)
+            if server.problem = ServerProblem.NONE or server.problem = ServerProblem.BAD_CERTIFICATE then return server
+            if problem.problem = ServerProblem.UNREACHABLE then problem = server
+        end for
+        return problem
+    end function
+
+    ' Whether chooseServer would pick the same server whatever the answers still to come say. The answers come best first, each
+    ' with the request for it, which names its address. One that hasn't come has status 0, and every address ahead of the chosen one
+    ' has to have answered, or http would win where https was only slower
+    function hasChosen(answers as object, requests as object) as boolean
+        for i = 0 to answers.count() - 1
+            if answers[i].status = 0 then return false
+            answer = { address: requests[i].address }
+            answer.append(answers[i])
+            problem = readServer(answer).problem
+            if problem = ServerProblem.NONE or problem = ServerProblem.BAD_CERTIFICATE then return true
+        end for
+        return false
+    end function
+
+    ' Which of somebody's addresses to use, from what readServer found at each so far. The best one comes first, and one that hasn't
+    ' answered yet isn't in found. With isPatient a better address still gets the chance to answer. Away from home, something else may
+    ' well answer at the home address, so only the right server's ID counts
+    function workingAddress(servers as object, found as object, serverId as string, isPatient as boolean) as object
+        isWaiting = false
+        for each server in servers
+            answer = found[server]
+            if not isValid(answer)
+                isWaiting = true
+                if isPatient then exit for
+            else if answer.problem = ServerProblem.NONE and answer.id = serverId
+                return { address: answer.address, isWaiting: false }
+            end if
+        end for
+        return { address: "", isWaiting: isWaiting }
+    end function
+
+    function readServer(answer as object) as object
+        if isCertificateError(answer.status) then return { problem: ServerProblem.BAD_CERTIFICATE, address: answer.address }
+        if answer.status <= 0 then return { problem: ServerProblem.UNREACHABLE }
+
+        serverAddress = answer.address
+        for each location in answer.redirects
+            serverAddress = address.afterRedirect(serverAddress, location)
+            if not isValid(serverAddress) then return { problem: ServerProblem.MOVED, address: siteOf(location) }
+        end for
+        ' The redirect leads to the page that was asked for, and the server is what comes before it
+        serverAddress = createObject("roRegex", api.INFO_PATH + "$", "i").replace(serverAddress, "")
+
+        info = answer.json
+        if answer.status = 503 then return { problem: ServerProblem.NOT_READY }
+        if not isJellyfin(info) then return { problem: ServerProblem.NOT_JELLYFIN }
+        if not isTrue(info.StartupWizardCompleted) then return { problem: ServerProblem.NOT_READY }
+        if not isNewEnough(info.Version) then return { problem: ServerProblem.TOO_OLD, version: info.Version }
+        return { problem: ServerProblem.NONE, address: serverAddress, name: info.ServerName, id: info.Id }
+    end function
+
+    ' The rest of a redirect can hold somebody's sign-in details, so only the site is shown
+    function siteOf(location as string) as string
+        parts = address.parse(location)
+        if not isValid(parts) or parts.scheme = "" then return ""
+        parts.path = ""
+        return address.toText(parts)
+    end function
+
+    function isJellyfin(info as dynamic) as boolean
+        if type(info) <> "roAssociativeArray" or not isText(info.ProductName) then return false
+        return info.ProductName = "Jellyfin Server" and isText(info.Version) and isText(info.ServerName) and isText(info.Id) and info.Id <> ""
+    end function
+
+    ' A server can send anything where a yes or no belongs, and comparing text or a number with true stops the app
+    function isTrue(value as dynamic) as boolean
+        kind = type(value)
+        return (kind = "Boolean" or kind = "roBoolean") and value = true
+    end function
+
+    function isNewEnough(version as string) as boolean
+        numbers = version.split(".")
+        ' An empty version may leave no numbers to read
+        if numbers.count() = 0 then return false
+        major = numbers[0].toInt()
+        if major <> api.OLDEST_MAJOR then return major > api.OLDEST_MAJOR
+        return (numbers[1] ?? "0").toInt() >= api.OLDEST_MINOR
+    end function
+
+    ' curl's codes for a certificate that was checked and refused
+    function isCertificateError(status as integer) as boolean
+        return status = -60 or status = -51
+    end function
+
+    ' What a JellyNow server calls its single sign-on, for telling people where to go.
+    function signOnName(jellyNow as dynamic) as string
+        if type(jellyNow) <> "roAssociativeArray" or not isText(jellyNow.ssoLabel) then return ""
+        label = jellyNow.ssoLabel.trim()
+        if len(label) > 40 then return ""
+        return label
+    end function
+
+end namespace

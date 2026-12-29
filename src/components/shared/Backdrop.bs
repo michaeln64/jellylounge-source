@@ -1,0 +1,89 @@
+import "pkg:/source/theme/builtInTheme.bs"
+
+' Seconds. As long as the page's own fade, the "appear" animation in TileRows.xml, TileGrid.xml and the screens
+const FADE_WITH_PAGE = 0.45
+
+sub init()
+    look = theme.builtIn()
+    m.fade = m.top.findNode("fade")
+    m.pace = m.top.findNode("pace")
+    m.fadeIn = m.top.findNode("fadeIn")
+    m.fadeOut = m.top.findNode("fadeOut")
+    m.showing = m.top.findNode("pictureA")
+    m.next = m.top.findNode("pictureB")
+
+    m.leftShade = m.top.findNode("leftShade")
+    m.bottomShade = m.top.findNode("bottomShade")
+    m.veil = m.top.findNode("veilOver")
+    for each picture in [m.showing, m.next]
+        picture.update({ loadWidth: look.bannerPicture[0], loadHeight: look.bannerPicture[1] })
+        picture.observeField("loadStatus", "onPictureLoaded")
+    end for
+    for each shade in [m.leftShade, m.bottomShade, m.top.findNode("topShade")]
+        shade.blendColor = look.colors.background
+    end for
+    m.veil.color = look.colors.background
+    onSizeChange()
+    m.fade.observeField("state", "onFadeChange")
+end sub
+
+sub onSizeChange()
+    width = m.top.size[0]
+    height = m.top.size[1]
+    left = 1920 - width
+    for each part in [m.showing, m.next, m.veil]
+        part.update({ width: width, height: height, translation: [left, 0] })
+    end for
+    m.leftShade.update({ width: width * 0.8, height: height, translation: [left, 0] })
+    m.bottomShade.update({ width: width, height: height / 2, translation: [left, height / 2] })
+end sub
+
+sub onUriChange()
+    if m.fade.state = "running" then m.fade.control = "finish"
+    m.top.isIn = m.top.uri = ""
+    m.next.uri = m.top.uri
+    if m.top.uri = "" then takeAway()
+end sub
+
+sub onPictureLoaded(event as object)
+    picture = event.getRoSGNode()
+    status = event.getData()
+    if not picture.isSameNode(m.next) or (status <> "ready" and status <> "failed") then return
+    ' A Roku also says "failed" about a picture that was let go of
+    if picture.uri = "" then return
+    ' Setting isIn can make the page turn isHeld off, and onHeldChange then starts the change. So this goes by what isHeld was before
+    wasHeld = m.top.isHeld
+    m.top.isIn = true
+    if status = "failed" then takeAway()
+    if status = "ready" and not wasHeld then changeOver(0.7)
+end sub
+
+' The picture before belongs to another title
+sub takeAway()
+    if not m.top.isHeld and m.showing.uri <> "" then changeOver(0.7)
+end sub
+
+sub onHeldChange()
+    if m.top.isHeld then return
+    if m.next.uri <> "" and m.next.loadStatus = "ready"
+        changeOver(FADE_WITH_PAGE)
+    else if m.top.uri = "" or (m.next.uri <> "" and m.next.loadStatus = "failed")
+        takeAway()
+    end if
+end sub
+
+sub changeOver(seconds as float)
+    m.pace.duration = seconds
+    m.fadeIn.fieldToInterp = `${m.next.id}.opacity`
+    m.fadeOut.fieldToInterp = `${m.showing.id}.opacity`
+    m.fade.control = "start"
+end sub
+
+' Lets go of the old picture, since two of this size are a lot for a small Roku
+sub onFadeChange()
+    if m.fade.state <> "stopped" then return
+    old = m.showing
+    m.showing = m.next
+    m.next = old
+    old.uri = ""
+end sub

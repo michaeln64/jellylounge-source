@@ -1,0 +1,115 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/playback/languages.bs"
+
+' What people write in the names of tracks: "English SDH [SRT]", "Signs & Songs", "Commentary by the director".
+namespace playback
+
+    ' The words a name can do without, because they're about the file or are said in another way
+    const NOISE = " srt subrip ass ssa pgs sup hdmv vobsub dvdsub dvd bluray webvtt vtt utf8 utf mov_text sub subs subtitle subtitles caption captions text cc sdh hoh forced full complete dialogue dialog default external internal embedded track audio sound aac ac3 eac3 dd ddp dts dtshd truehd flac opus pcm mp3 kbps stereo mono surround "
+
+    ' The words that say which kind of track it is, and so can stand next to a language's code
+    const KINDS = " commentary comments kommentar commentaire comentario comentarios commento description descriptive sign signs song songs lyrics karaoke dub dubbed dubtitle dubtitles latino "
+
+    ' What's left of a name when the language and the noise words are out of it
+    function tidyName(name as dynamic, language as string) as string
+        if not isText(name) then return ""
+        kept = []
+        for each word in name.trim().split(" ")
+            plain = playback.letters(word)
+            isAboutTheFile = plain <> "" and playback.isAboutFile(plain)
+            isLanguage = language <> "" and playback.languageOfWord(plain) = language
+            if not (isAboutTheFile or isLanguage) then kept.push(word)
+        end for
+        tidy = playback.trimmed(kept.join(" "))
+        if len(tidy) > 40 then return ""
+        return tidy
+    end function
+
+    ' A word as it's compared: "[SRT]" is "srt", and "5.1" is "51"
+    function letters(word as string) as string
+        plain = ""
+        for each letter in lcase(word).split("")
+            code = asc(letter)
+            isLetter = code > 127 or (code >= 97 and code <= 122)
+            isDigit = code >= 48 and code <= 57
+            if isLetter or isDigit or letter = "_" then plain += letter
+        end for
+        return plain
+    end function
+
+    ' Without the brackets and dashes that belonged to words that are gone
+    function trimmed(name as string) as string
+        edges = " -–—,:/|&+()[]."
+        while name <> "" and instr(1, edges, left(name, 1)) > 0
+            name = mid(name, 2)
+        end while
+        while name <> "" and instr(1, edges, right(name, 1)) > 0
+            name = left(name, len(name) - 1)
+        end while
+        return name
+    end function
+
+    ' For files that only say the language in the name. Two-letter codes are words too often: "no", "it", "is". Some three-letter
+    ' ones are names and words as well, like "Dan" and "Per", so a code only counts when the rest of the name is about the file
+    ' or the kind of track
+    function languageInName(name as dynamic) as string
+        if not isText(name) then return ""
+        fromCode = ""
+        hasOtherWords = false
+        for each word in name.split(" ")
+            plain = playback.letters(word)
+            language = playback.languageOfWord(plain)
+            if language = ""
+                isKind = instr(1, playback.KINDS, ` ${plain} `) > 0
+                if not (isKind or playback.isAboutFile(plain)) then hasOtherWords = true
+            else if not playback.idsByCode().doesExist(plain)
+                return language
+            else if fromCode = ""
+                fromCode = language
+            end if
+        end for
+        if hasOtherWords then return ""
+        return fromCode
+    end function
+
+    ' True for a word, as letters() gives it, that is one of the noise words, a number, or nothing but brackets and dashes
+    function isAboutFile(plain as string) as boolean
+        if plain = "" then return true
+        ' "5.1" and "7.1" are only numbers, and so are bitrates
+        return instr(1, playback.NOISE, ` ${plain} `) > 0 or plain = val(plain, 10).toStr()
+    end function
+
+    function languageOfWord(word as string) as string
+        if len(word) < 3 then return ""
+        id = playback.idsByCode()[word]
+        if isValid(id) then return id
+        for each language in playback.languages()
+            if lcase(language.title) = word then return language.id
+        end for
+        return ""
+    end function
+
+    function hasWord(name as dynamic, words as object) as boolean
+        if not isText(name) then return false
+        ' "Signs/Songs" is two words as well
+        for each word in name.replace("/", " ").split(" ")
+            plain = playback.letters(word)
+            for each wanted in words
+                if plain = wanted then return true
+            end for
+        end for
+        return false
+    end function
+
+    ' Two that would look the same in a list get a number, in the order they come in
+    sub numberTwins(tracks as object)
+        seen = {}
+        for each track in tracks
+            look = lcase(`${track.title}|${track.note}`)
+            seen[look] = (seen[look] ?? 0) + 1
+            track.number = seen[look]
+            if track.number > 1 then track.title = `${track.title} ${track.number}`
+        end for
+    end sub
+
+end namespace

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Roku's keyboard with only the keys an address needs, and keys the size of those on the search page. -->
+<component name="AddressKeyboard" extends="DynamicCustomKeyboard">
+  <script type="text/brighterscript" uri="AddressKeyboard.bs" />
+</component>

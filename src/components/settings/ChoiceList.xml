@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A list of things to turn on and off, and to put in order. There can be hundreds, so it draws only the ones on the
+     screen. -->
+<component name="ChoiceList" extends="Group">
+  <script type="text/brighterscript" uri="ChoiceList.bs" />
+  <interface>
+    <!-- [{ id, title, isOn }], and then any lines that do something: { id, title, icon } -->
+    <field id="lines" type="array" onChange="onLinesChange" />
+    <field id="canMove" type="boolean" />
+    <!-- { line, focus }: the line the remote is on, and which part of it. Set each time the list is drawn, not only
+         when the remote moves -->
+    <field id="moved" type="assocarray" alwaysNotify="true" />
+    <!-- The line somebody turned on or off. Its new state is in lines -->
+    <field id="switched" type="assocarray" alwaysNotify="true" />
+    <!-- Set when somebody has let go of a line in a new place -->
+    <field id="reordered" type="boolean" alwaysNotify="true" />
+    <!-- The id of a line that does something -->
+    <field id="pressed" type="string" alwaysNotify="true" />
+  </interface>
+  <children>
+    <Group id="strip" />
+    <Timer id="repeat" repeat="true" />
+  </children>
+</component>

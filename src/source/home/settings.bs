@@ -1,0 +1,128 @@
+import "pkg:/source/isValid.bs"
+
+' What JellyNow's home screen shows. The names match jellynow.json on the server.
+namespace home
+
+    const MAX_NETWORKS = 20
+
+    function defaultSettings() as object
+        return {
+            "heroItems": 8,
+            "heroIntervalMs": 9000,
+            "heroTypes": "Movie,Series",
+            "heroMaxRating": "GB-15",
+            "rowSize": 16,
+            "showMovieCollections": false,
+            "showMusicRow": false,
+            "showBingeRow": true,
+            "bingeMinRating": 7.5,
+            "showClassicsRow": true,
+            "classicsYears": 20,
+            "classicsMinRating": 7,
+            "collectionRows": true,
+            "nextUpDays": 365,
+            "showNetworks": true,
+            "networks": [
+                { name: "Netflix", match: ["Netflix"] },
+                { name: "Apple TV", match: ["Apple TV", "Apple TV+"] },
+                { name: "HBO", match: ["HBO", "Max", "HBO Max"] },
+                { name: "FOX", match: ["FOX"] },
+                { name: "Paramount+", match: ["Paramount+", "Paramount Network"] },
+                { name: "Prime Video", match: ["Prime Video", "Amazon Prime Video", "Amazon"] },
+                { name: "Hulu", match: ["Hulu"] },
+                { name: "CBS", match: ["CBS"] },
+                { name: "Disney+", match: ["Disney+"] }
+            ]
+        }
+    end function
+
+    ' The lowest and highest number accepted for each setting that is one
+    function limits() as object
+        return {
+            "heroItems": [1, 20],
+            "heroIntervalMs": [3000, 60000],
+            "rowSize": [1, 50],
+            "bingeMinRating": [0, 10],
+            "classicsYears": [1, 50],
+            "classicsMinRating": [0, 10],
+            "nextUpDays": [0, 3650]
+        }
+    end function
+
+    ' The settings that are whole numbers. A rating keeps the decimals the server sends
+    function wholeNumbers() as object
+        return { "heroItems": true, "heroIntervalMs": true, "rowSize": true, "classicsYears": true, "nextUpDays": true }
+    end function
+
+    ' jellynow.json can come over an open network, so anything that isn't a sensible value for its
+    ' setting is left out and the earlier value stays.
+    function applySettings(options as object, changes as dynamic) as object
+        merged = {}
+        merged.append(options)
+        if type(changes) <> "roAssociativeArray" then return merged
+        for each name in options
+            if home.isSensible(name, changes[name])
+                merged[name] = changes[name]
+                if home.wholeNumbers().doesExist(name) then merged[name] = int(changes[name])
+            end if
+        end for
+        networks = home.readNetworks(changes["networks"])
+        if isValid(networks) then merged["networks"] = networks
+        return merged
+    end function
+
+    function isSensible(name as string, value as dynamic) as boolean
+        if not isValid(value) or name = "networks" then return false
+        limit = home.limits()[name]
+        if isValid(limit) then return isNumber(value) and value >= limit[0] and value <= limit[1]
+        if name = "heroTypes" then return isText(value) and createObject("roRegex", "^(Movie|Series)(,(Movie|Series))?$", "").isMatch(value)
+        if name = "heroMaxRating" then return isText(value) and len(value) <= 20
+        return isValid(getInterface(value, "ifBoolean"))
+    end function
+
+    function readNetworks(listed as dynamic) as dynamic
+        if type(listed) <> "roArray" then return invalid
+        networks = []
+        for each network in listed
+            if networks.count() = home.MAX_NETWORKS then exit for
+            if type(network) = "roAssociativeArray" and isShortText(network.name)
+                match = []
+                if type(network.match) = "roArray"
+                    for each studio in network.match
+                        if isShortText(studio) then match.push(studio)
+                    end for
+                end if
+                if match.count() = 0 then match.push(network.name)
+                networks.push({ name: network.name, match: match })
+            end if
+        end for
+        return networks
+    end function
+
+    function isShortText(value as dynamic) as boolean
+        return isText(value) and value <> "" and len(value) <= 60
+    end function
+
+    ' Settings kept with somebody's account: an admin's choices for everyone, and whether the
+    ' banner keeps to family titles.
+    function applyAccount(options as object, preferences as dynamic) as object
+        saved = preferences?.CustomPrefs
+        if type(saved) <> "roAssociativeArray" then return options
+        merged = options
+        if isText(saved.nowOpts) and left(saved.nowOpts, 1) = "{" then merged = home.applySettings(options, parseJson(saved.nowOpts, "i"))
+        if isText(saved.familySafe) and saved.familySafe = "off"
+            ' A copy, so that the options handed in stay as they were
+            merged = home.applySettings(merged, {})
+            merged["heroMaxRating"] = ""
+        end if
+        return merged
+    end function
+
+    ' What somebody chose on this Roku comes before that. A stricter limit from the server stays
+    function bannerLimit(limit as string, familyBanner as string) as string
+        if familyBanner = "off" then return ""
+        if familyBanner = "on" and limit = "" then return home.defaultSettings()["heroMaxRating"]
+        return limit
+    end function
+
+end namespace

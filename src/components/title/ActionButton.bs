@@ -1,0 +1,76 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const HEIGHT = 72
+const PILL_PADDING = 44
+const PLAY_SIZE = 34
+const ICON_SIZE = 44
+const ICON_PADDING = 16
+const NARROWEST = 108
+' How far the ring reaches past the button
+const PILL_RING = 5
+const BOX_RING = 12
+
+sub init()
+    m.look = theme.builtIn()
+    for each id in ["back", "ring", "icon", "label", "note"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.ring.blendColor = m.look.colors.highlight
+end sub
+
+sub onButtonChange()
+    m.icon.uri = `pkg:/images/icon-${m.top.button.icon}.png`
+    theme.write(m.label, m.top.button.title)
+    if m.top.button.isMain = true
+        drawPill()
+    else
+        drawIcon()
+    end if
+    draw()
+end sub
+
+sub drawPill()
+    dark = m.look.colors.background
+    theme.styleText(m.label, m.look.textSizes.body, dark, Weight.SEMI_BOLD)
+    theme.styleText(m.note, m.look.textSizes.label, `${dark}b3`)
+    theme.write(m.note, m.top.button.note ?? "")
+    m.icon.update({ width: PLAY_SIZE, height: PLAY_SIZE, blendColor: dark, translation: [PILL_PADDING, (HEIGHT - PLAY_SIZE) / 2] })
+    left = PILL_PADDING + PLAY_SIZE + 12
+    m.label.update({ height: HEIGHT, vertAlign: "center", translation: [left, 0] })
+    left += m.label.boundingRect().width
+    if m.note.text <> ""
+        m.note.translation = [left + 14, 1]
+        left += 14 + m.note.boundingRect().width
+    end if
+    m.top.width = left + PILL_PADDING
+    m.back.update({ uri: "pkg:/images/pill-72.9.png", width: m.top.width, height: HEIGHT })
+    putRing("pkg:/images/pill-ring.9.png", PILL_RING)
+end sub
+
+sub drawIcon()
+    theme.styleText(m.label, m.look.textSizes.badge, m.look.colors.softText, Weight.MEDIUM)
+    width = m.label.boundingRect().width + ICON_PADDING * 2
+    if width < NARROWEST then width = NARROWEST
+    m.top.width = width
+    m.icon.update({ width: ICON_SIZE, height: ICON_SIZE, translation: [(width - ICON_SIZE) / 2, 0] })
+    m.label.update({ width: width, horizAlign: "center", translation: [0, ICON_SIZE + 6] })
+    m.back.update({ uri: "pkg:/images/label.9.png", width: width, height: HEIGHT + BOX_RING * 2, translation: [0, -BOX_RING], blendColor: m.look.colors.glass })
+    putRing("pkg:/images/ring.9.png", BOX_RING)
+    m.ring.update({ width: width, translation: [0, -BOX_RING] })
+end sub
+
+sub putRing(uri as string, reach as integer)
+    m.ring.update({ uri: uri, width: m.top.width + reach * 2, height: HEIGHT + reach * 2, translation: [-reach, -reach] })
+end sub
+
+sub draw()
+    m.ring.visible = m.top.isFocused
+    if m.top.button.isMain = true then return
+    m.back.visible = m.top.isFocused
+    color = m.look.colors.softText
+    if m.top.button.isOn = true then color = m.look.colors.accent
+    if m.top.isFocused then color = m.look.colors.text
+    m.icon.blendColor = color
+    m.label.color = color
+end sub

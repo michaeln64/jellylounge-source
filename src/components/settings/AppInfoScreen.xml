@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which version this is, and where the website and the terms of use are. -->
+<component name="AppInfoScreen" extends="Screen">
+  <script type="text/brighterscript" uri="AppInfoScreen.bs" />
+  <children>
+    <PageGlow />
+    <Label id="heading" />
+    <Group id="about">
+      <Label id="name" />
+      <Label id="version" />
+      <Label id="words" wrap="true" lineSpacing="10" />
+      <ButtonRow id="done" />
+    </Group>
+    <QrCard id="website" width="440" />
+    <QrCard id="terms" width="440" />
+  </children>
+</component>

@@ -1,0 +1,23 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+sub init()
+    look = theme.builtIn()
+    for each id in ["back", "ring", "title", "note", "tick"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.back.blendColor = look.colors.row
+    m.ring.blendColor = look.colors.highlight
+    m.tick.blendColor = look.colors.accent
+    theme.styleText(m.title, look.textSizes.body, look.colors.text)
+    theme.styleText(m.note, look.textSizes.badge, look.colors.secondaryText)
+end sub
+
+sub onContentChange()
+    line = m.top.itemContent
+    theme.write(m.title, line.title)
+    theme.write(m.note, line.note)
+    m.tick.visible = line.isChosen
+    m.title.height = 84
+    if line.note <> "" then m.title.height = 58
+end sub

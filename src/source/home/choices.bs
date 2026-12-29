@@ -1,0 +1,285 @@
+import "pkg:/source/api/items.bs"
+import "pkg:/source/home/rows.bs"
+import "pkg:/source/home/settings.bs"
+import "pkg:/source/isValid.bs"
+
+' What somebody chose to see on their home screen, and in which order. It's kept with their account on the
+' server, so it's the same on every Roku they use. The website's own settings are left alone.
+namespace home
+
+    const MAX_IDS = 200
+    ' More networks than this are too many to look through
+    const LONG_LIST = 30
+
+    function choicesPath(userId as string) as string
+        return `/DisplayPreferences/jellynow-roku?userId=${userId.encodeUriComponent()}&client=emby`
+    end function
+
+    ' { order, hidden, networks }. The networks are invalid until somebody has changed them
+    function readChoices(preferences as dynamic) as object
+        rows = home.readKept(preferences, "homeRows")
+        networks = invalid
+        kept = home.readKept(preferences, "networks")
+        if isValid(kept) then networks = home.readNetworks(kept.networks)
+        return { order: home.readIds(rows?.order), hidden: home.readIds(rows?.hidden), networks: networks }
+    end function
+
+    function readKept(preferences as dynamic, name as string) as dynamic
+        saved = preferences?.CustomPrefs
+        if type(saved) <> "roAssociativeArray" then return invalid
+        text = saved[name]
+        if not isText(text) or left(text, 1) <> "{" then return invalid
+        return parseJson(text, "i")
+    end function
+
+    function readIds(listed as dynamic) as object
+        ids = []
+        if type(listed) <> "roArray" then return ids
+        for each id in listed
+            if ids.count() = home.MAX_IDS then exit for
+            if home.isShortText(id) then ids.push(id)
+        end for
+        return ids
+    end function
+
+    ' What to send back to the server. Jellyfin replaces everything it had, so whatever isn't changing goes along.
+    ' The changes are { rows } or { networks }, and an empty list of rows or invalid networks means the usual ones again.
+    function choicesToKeep(preferences as dynamic, changes as object) as object
+        kept = { "homeRows": "", "networks": "" }
+        saved = preferences?.CustomPrefs
+        if type(saved) = "roAssociativeArray"
+            for each name in ["homeRows", "networks"]
+                if isText(saved[name]) then kept[name] = saved[name]
+            end for
+        end if
+        if changes.doesExist("rows")
+            kept["homeRows"] = ""
+            if changes.rows.count() > 0 then kept["homeRows"] = home.rowsAsText(changes.rows)
+        end if
+        if changes.doesExist("networks")
+            kept["networks"] = ""
+            if isValid(changes.networks) then kept["networks"] = formatJson({ "networks": home.plainNetworks(changes.networks) })
+        end if
+        return { "CustomPrefs": kept }
+    end function
+
+    function rowsAsText(rows as object) as string
+        order = []
+        hidden = []
+        for each row in rows
+            order.push(row.id)
+            if not row.isOn then hidden.push(row.id)
+        end for
+        return formatJson({ "order": order, "hidden": hidden })
+    end function
+
+    function plainNetworks(networks as object) as object
+        plain = []
+        for each network in networks
+            plain.push({ "name": network.name, "match": network.match })
+        end for
+        return plain
+    end function
+
+    ' Continue Watching stays first, as it's part of the banner. A row nobody has placed yet, such as a new collection, goes last
+    function arrange(rows as object, choices as object) as object
+        waiting = {}
+        for each row in rows
+            waiting[row.id] = row
+        end for
+        arranged = []
+        order = [home.CONTINUE_ID]
+        order.append(choices.order)
+        for each id in order
+            if waiting.doesExist(id)
+                arranged.push(waiting[id])
+                waiting.delete(id)
+            end if
+        end for
+        for each row in rows
+            if waiting.doesExist(row.id) then arranged.push(row)
+        end for
+        return arranged
+    end function
+
+    function withoutHidden(rows as object, choices as object) as object
+        shown = []
+        for each row in rows
+            if not home.has(choices.hidden, row.id) then shown.push(row)
+        end for
+        return shown
+    end function
+
+    ' The lines of the page for choosing rows: { id, title, isOn }
+    function rowChoices(rows as object, choices as object) as object
+        lines = []
+        for each row in home.arrange(rows, choices)
+            if row.id <> home.CONTINUE_ID then lines.push({ id: row.id, title: row.title, isOn: not home.has(choices.hidden, row.id) })
+        end for
+        return lines
+    end function
+
+    ' The lines with these words in their name. Somebody can have said them, so a full stop at the end doesn't count
+    function matching(lines as object, words as string) as object
+        wanted = lcase(words.trim())
+        if right(wanted, 1) = "." then wanted = left(wanted, len(wanted) - 1)
+        found = []
+        for each line in lines
+            if not isValid(line.icon) and instr(1, lcase(line.title), wanted) > 0 then found.push(line)
+        end for
+        return found
+    end function
+
+    function has(ids as object, wanted as string) as boolean
+        for each id in ids
+            if lcase(id) = lcase(wanted) then return true
+        end for
+        return false
+    end function
+
+    function networkFor(studio as string, networks as object) as dynamic
+        for each network in networks
+            if home.has(network.match, studio) then return network
+        end for
+        return invalid
+    end function
+
+    ' Every show in the library, with who made it. The server's own list of studios has ones that no show uses any more
+    function studiosPath(userId as string) as string
+        return api.withQuery("/Items", {
+            userId: userId,
+            includeItemTypes: "Series",
+            recursive: "true",
+            fields: "Studios",
+            enableImages: "false",
+            enableUserData: "false",
+            enableTotalRecordCount: "false"
+        })
+    end function
+
+    ' { networks, others }: the names on these shows, each from A to Z. The network a show was made for comes first in its
+    ' list, and the companies that made it come after. In a big library, a network with a single show counts as one of
+    ' the others, so that the list stays short enough to read.
+    function studiosOf(shows as object) as object
+        found = {}
+        timesFirst = {}
+        ' Counted here, because the keys are names from the server and one called "count" would take the place of count()
+        firstNames = 0
+        for each show in shows
+            names = []
+            if type(show.Studios) = "roArray"
+                for each studio in show.Studios
+                    if home.isShortText(studio?.Name) then names.push(studio.Name)
+                end for
+            end if
+            for i = 0 to names.count() - 1
+                id = lcase(names[i])
+                found[id] = { name: found[id]?.name ?? names[i], order: id }
+            end for
+            if names.count() > 0
+                id = lcase(names[0])
+                if not isValid(timesFirst[id]) then firstNames++
+                timesFirst[id] = (timesFirst[id] ?? 0) + 1
+            end if
+        end for
+        fewest = 1
+        if firstNames > home.LONG_LIST then fewest = 2
+
+        networks = []
+        others = []
+        for each id in found
+            if (timesFirst[id] ?? 0) >= fewest then networks.push(found[id]) else others.push(found[id])
+        end for
+        return { networks: home.namesInOrder(networks), others: home.namesInOrder(others) }
+    end function
+
+    function everyStudio(studios as object) as object
+        names = []
+        names.append(studios.networks)
+        names.append(studios.others)
+        return names
+    end function
+
+    function namesInOrder(studios as object) as object
+        studios.sortBy("order")
+        names = []
+        for each studio in studios
+            names.push(studio.name)
+        end for
+        return names
+    end function
+
+    ' The networks that have a show in the library, or the ones that don't
+    function networksWith(networks as object, studios as object, hasShows as boolean) as object
+        used = {}
+        for each names in [studios.networks, studios.others]
+            for each name in names
+                used[lcase(name)] = true
+            end for
+        end for
+        found = []
+        for each network in networks
+            isUsed = false
+            for each studio in network.match
+                if used.doesExist(lcase(studio)) then isUsed = true
+            end for
+            if isUsed = hasShows then found.push(network)
+        end for
+        return found
+    end function
+
+    ' The lines of the page for adding networks
+    function studioChoices(studios as object, networks as object) as object
+        lines = []
+        for each studio in studios
+            lines.push({ id: studio, title: studio, isOn: isValid(home.networkFor(studio, networks)) })
+        end for
+        return lines
+    end function
+
+    ' A studio the server's own list knows comes with its other names, such as Apple TV and Apple TV+
+    function addNetwork(networks as object, studio as string, known as object) as object
+        added = []
+        added.append(networks)
+        if isValid(home.networkFor(studio, networks)) then return added
+        network = home.networkFor(studio, known)
+        if not isValid(network) then network = { name: studio, match: [studio] }
+        added.push(network)
+        return added
+    end function
+
+    function removeNetwork(networks as object, studio as string) as object
+        kept = []
+        for each network in networks
+            if not home.has(network.match, studio) then kept.push(network)
+        end for
+        return kept
+    end function
+
+    ' The page's networks after a change. One that was on the page and isn't in use any more keeps its place, so that
+    ' somebody can put it back.
+    function withTakenOff(networks as object, before as object) as object
+        all = []
+        used = 0
+        for each network in before
+            if not home.isInUse(network, networks)
+                all.push(network)
+            else if used < networks.count()
+                all.push(networks[used])
+                used++
+            end if
+        end for
+        for i = used to networks.count() - 1
+            all.push(networks[i])
+        end for
+        return all
+    end function
+
+    function isInUse(network as object, networks as object) as boolean
+        for each studio in network.match
+            if isValid(home.networkFor(studio, networks)) then return true
+        end for
+        return false
+    end function
+
+end namespace

@@ -1,0 +1,36 @@
+import "pkg:/source/isValid.bs"
+
+' The arrows somebody presses to open their profile on this Roku, by their first letters, like "uulrdd". Only a scrambled
+' copy is saved, so the PIN can't be read back.
+namespace pinCode
+
+    ' Four different arrows, so six presses can be done in about four thousand ways
+    const PRESSES = 6
+
+    function isArrow(key as string) as boolean
+        return key = "up" or key = "down" or key = "left" or key = "right"
+    end function
+
+    function isPin(typed as dynamic) as boolean
+        return isText(typed) and len(typed) = pinCode.PRESSES and createObject("roRegex", "^[udlr]+$", "").isMatch(typed)
+    end function
+
+    function scramble(typed as string) as string
+        salt = createObject("roDeviceInfo").getRandomUUID()
+        return `${salt}:${pinCode.digest(salt, typed)}`
+    end function
+
+    function isRight(typed as dynamic, scrambled as string) as boolean
+        parts = scrambled.split(":")
+        return pinCode.isPin(typed) and parts.count() = 2 and pinCode.digest(parts[0], typed) = parts[1]
+    end function
+
+    function digest(salt as string, typed as string) as string
+        bytes = createObject("roByteArray")
+        bytes.fromAsciiString(`${salt}:${typed}`)
+        sha = createObject("roEVPDigest")
+        sha.setup("sha256")
+        return sha.process(bytes)
+    end function
+
+end namespace

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shows while the server is asked what a link is for, and makes way for the player or the title's page -->
+<component name="LinkScreen" extends="Screen">
+  <script type="text/brighterscript" uri="LinkScreen.bs" />
+  <interface>
+    <!-- There's nothing to open -->
+    <field id="hasFailed" type="boolean" />
+  </interface>
+</component>

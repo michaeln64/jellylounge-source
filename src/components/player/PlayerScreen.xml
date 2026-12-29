@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plays a film or an episode. The controls are the app's own, and come up over the picture for a few seconds. -->
+<component name="PlayerScreen" extends="Screen">
+  <script type="text/brighterscript" uri="PlayerScreen.bs" />
+  <children>
+    <Rectangle width="1920" height="1080" color="#000000" />
+    <Video id="video" width="1920" height="1080" enableUI="false" notificationInterval="0.5" />
+    <!-- Has the focus while there's only the film to see. If the Video node had it, Roku would rewind and fast-forward by itself without showing where to -->
+    <Group id="film" focusable="true" />
+    <Group id="controls" opacity="0">
+      <Poster id="topShade" uri="pkg:/images/fade-up.png" width="1920" height="260" opacity="0.7" />
+      <Poster id="bottomShade" uri="pkg:/images/fade-down.png" width="1920" height="620" translation="[0, 460]" opacity="0.95" />
+      <Label id="title" width="1500" />
+      <Label id="under" width="1500" />
+      <ProgressLine id="line" />
+      <ButtonRow id="buttons" kind="ActionButton" gap="18" />
+    </Group>
+    <Poster id="skipShade" uri="pkg:/images/fade-corner.png" width="1100" height="420" translation="[820, 660]" visible="false" />
+    <SkipButton id="skip" visible="false" />
+    <TrackPanel id="panel" visible="false" />
+    <UpNext id="upNext" visible="false" />
+    <Notice id="notice" />
+    <BusySpinner id="waiting" uri="pkg:/images/spinner.png" visible="false" />
+    <Timer id="hide" duration="5" />
+    <Timer id="report" duration="10" repeat="true" />
+    <Timer id="settle" duration="0.7" />
+    <Timer id="hold" repeat="true" />
+    <Timer id="waitDelay" duration="1" />
+    <Animation id="fade" duration="0.35" easeFunction="linear">
+      <FloatFieldInterpolator id="fadeTo" key="[0, 1]" fieldToInterp="controls.opacity" />
+      <Vector2DFieldInterpolator id="skipTo" key="[0, 1]" fieldToInterp="skip.translation" />
+      <FloatFieldInterpolator id="shadeTo" key="[0, 1]" fieldToInterp="skipShade.opacity" />
+    </Animation>
+  </children>
+</component>

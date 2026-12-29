@@ -1,0 +1,77 @@
+import "pkg:/components/shared/markTile.bs"
+import "pkg:/source/isValid.bs"
+
+' The seasons, and the episodes of the one that was chosen
+
+' Holding OK on a season marks every episode in it. Its name changes at once and goes back if the server doesn't save it
+sub onSeasonHeld(event as object)
+    if isValid(m.markingSeason) then return
+    for each season in m.seasons.buttons
+        if season.id = event.getData()
+            m.markingSeason = season
+            showSeasonMark(season.id, not season.isWatched)
+            words = tr("Not watched")
+            if not season.isWatched then words = tr("Watched")
+            m.audioGuide.say(words, true, true)
+            ask("markWatched", { profileId: m.profile.id, id: season.id, isWatched: not season.isWatched })
+            exit for
+        end if
+    end for
+end sub
+
+sub showSeasonMark(id as string, isWatched as boolean)
+    seasons = m.seasons.buttons
+    for each season in seasons
+        if season.id = id then season.isWatched = isWatched
+    end for
+    m.seasons.buttons = seasons
+end sub
+
+' False for a mark that wasn't a season's
+function settleSeason(answer as object) as boolean
+    before = m.markingSeason
+    if not isValid(before) or before.id <> answer.id then return false
+    m.markingSeason = invalid
+    if not answer.isSaved
+        showSeasonMark(before.id, before.isWatched)
+        if m.top.visible then sayNotSaved()
+    else if isForThisVisit(answer)
+        ' Another episode may be the next one to play, and the ones on show need their ticks
+        askForTitle(true)
+        ' Another season somebody has pressed meanwhile comes first
+        if before.id = m.seasons.chosen and (m.wantedSeason = "" or m.wantedSeason = before.id) then askForSeason(before.id)
+    end if
+    return true
+end function
+
+sub onSeasonPressed(event as object)
+    askForSeason(event.getData())
+end sub
+
+sub askForSeason(id as string)
+    m.wantedSeason = id
+    ' One that's waiting for the rows to stop is older than what comes next
+    m.lateSeason = invalid
+    ask("loadSeason", { profileId: m.profile.id, showId: m.showId, seasonId: m.wantedSeason })
+end sub
+
+sub onSeason(event as object)
+    showSeason(event.getData())
+end sub
+
+sub showSeason(answer as object)
+    m.lateSeason = invalid
+    if not isForThisVisit(answer) or answer.seasonId <> m.wantedSeason then return
+    if m.rows.isMoving
+        m.lateSeason = answer
+        return
+    end if
+    place = [0, 0]
+    ' The same episodes with other ticks
+    if m.seasons.chosen = answer.seasonId and m.rows.rowItemFocused.count() = 2 then place = m.rows.rowItemFocused
+    m.seasons.chosen = answer.seasonId
+    m.wantedSeason = ""
+    m.rows.content.replaceChild(answer.row, 0)
+    if not isStillThere(place) then place = [0, 0]
+    m.rows.jumpToRowItem = place
+end sub

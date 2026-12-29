@@ -1,0 +1,101 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/facts.bs"
+import "pkg:/source/media/pictures.bs"
+import "pkg:/source/theme/text.bs"
+
+enum TileShape
+    WIDE = "wide"
+    SMALL_WIDE = "smallWide"
+    HALF_WIDE = "halfWide"
+    POSTER = "poster"
+    PERSON = "person"
+    SQUARE = "square"
+end enum
+
+' Room under a picture: none, only a gap, a line that appears with the remote on it, a person's name and part,
+' or an episode's name, date and what it's about
+enum RoomBelow
+    NONE = 0
+    GAP = 40
+    CAPTION = 44
+    PERSON = 90
+    WORDS = 176
+end enum
+
+namespace media
+
+    ' Turns Jellyfin's titles into what a tile shows:
+    '   { id, kind, title, label, detail, name, caption, picture, watchedPart, isWatched, roomBelow }
+    ' label and detail sit at the foot of the picture, and name is what a row's first box says. The caption
+    ' appears under it when the tile is focused. Some tiles get more where they're made.
+    function newTile(item as object, picture as dynamic) as object
+        watchedPart = 0
+        percentage = item.UserData?.PlayedPercentage
+        if isNumber(percentage) then watchedPart = percentage / 100
+        return { id: item.Id, kind: textOrNothing(item.Type), title: item.Name, label: "", detail: "", name: "", caption: "", picture: picture, watchedPart: watchedPart, isWatched: item.UserData?.Played = true, roomBelow: RoomBelow.CAPTION }
+    end function
+
+    ' The box a row starts with. What it opens is { screen, details }, or invalid
+    function rowTile(title as string, opens as dynamic) as object
+        tile = media.newTile({ Id: "", Name: title, Type: "Row" }, invalid)
+        if isValid(opens)
+            tile.name = tr("View All")
+            tile.opens = opens
+        end if
+        return tile
+    end function
+
+    ' Says something in a row that has nothing to show
+    function messageTile(message as string) as object
+        return media.newTile({ Id: "", Name: message }, invalid)
+    end function
+
+    ' A network's tile is drawn from one of its shows, and has no id of its own
+    function canMark(tile as object) as boolean
+        if not isText(tile.id) or tile.id = "" then return false
+        return tile.kind = "Movie" or tile.kind = "Series" or tile.kind = "Episode"
+    end function
+
+    function wideTile(item as object) as object
+        tile = media.newTile(item, media.widePicture(item))
+        if isText(item.SeriesName)
+            tile.label = item.SeriesName
+            tile.caption = media.episodeName(item)
+        else
+            tile.label = item.Name
+            tile.caption = media.joined([media.yearOf(item), media.genreOf(item)])
+        end if
+        tile.detail = media.timeLeft(item)
+        return tile
+    end function
+
+    function posterTile(item as object) as object
+        tile = media.newTile(item, media.tallPicture(item))
+        tile.caption = item.Name
+        return tile
+    end function
+
+    function albumTile(item as object) as object
+        tile = media.newTile(item, media.ownPicture(item, "Primary"))
+        tile.caption = item.Name
+        return tile
+    end function
+
+    function collectionTile(item as object) as object
+        tile = media.newTile(item, media.widePicture(item))
+        tile.label = item.Name
+        if isWhole(item.ChildCount) then tile.caption = media.counted(item.ChildCount, tr("1 title"), tr("{0} titles"))
+        return tile
+    end function
+
+    ' A list takes one width for the whole row. It uses that to find the tile above or below, by the distance from the left, and
+    ' to know when to scroll. With the narrow box in the row, that has to be the average. Taken over the first 1100 pixels, it's
+    ' right for both. Posters are so close to the box's width that theirs works as it is.
+    function averageWidth(tileWidth as integer, boxWidth as integer, gap as integer) as integer
+        if tileWidth < 300 then return tileWidth
+        measuredTo = 1100
+        tiles = 1 + (measuredTo - boxWidth - gap) / (tileWidth + gap)
+        return cint(measuredTo / tiles) - gap
+    end function
+
+end namespace

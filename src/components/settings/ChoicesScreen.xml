@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the pages for choosing what's on the home screen have in common: the list on the left, and a keyboard for finding
+     something in it on the right. They extend this one. -->
+<component name="ChoicesScreen" extends="Screen">
+  <script type="text/brighterscript" uri="ChoicesScreen.bs" />
+  <children>
+    <PageGlow />
+    <Label id="heading" />
+    <Group id="choices" opacity="0">
+      <ChoiceList id="list" />
+      <DynamicMiniKeyboard id="keyboard" />
+      <Poster id="microphone" uri="pkg:/images/icon-mic.png" />
+      <Label id="hint" wrap="true" lineSpacing="6" />
+    </Group>
+    <Animation id="appear" duration="0.35" easeFunction="linear">
+      <FloatFieldInterpolator key="[0, 1]" keyValue="[0, 1]" fieldToInterp="choices.opacity" />
+    </Animation>
+    <Label id="nothing" wrap="true" lineSpacing="8" />
+    <Notice id="notice" />
+    <StarHint id="starHint" />
+  </children>
+</component>

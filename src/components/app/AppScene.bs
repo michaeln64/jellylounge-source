@@ -1,0 +1,403 @@
+import "pkg:/components/shared/dialogs.bs"
+import "pkg:/source/deepLink/link.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/memory/room.bs"
+import "pkg:/source/playback/captions.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+' Pages full of pictures, which Back can do without when there's little memory left
+const PICTURE_PAGES = ["TitleScreen", "BrowseScreen", "NetworksScreen", "SearchScreen"]
+
+sub init()
+    m.screens = m.top.findNode("screens")
+    m.serverTask = m.top.findNode("serverTask")
+    m.splash = m.top.findNode("splash")
+    m.entrance = m.top.findNode("entrance")
+    m.uncover = m.top.findNode("uncover")
+    m.entrance.observeField("isOpen", "onEntrance")
+    m.uncover.observeField("state", "onUncovered")
+    m.libraries = []
+    m.hasLaunched = false
+    m.isSigningIn = false
+    m.isKeyboardDrawn = false
+    m.watcher = ""
+    m.link = invalid
+    m.hasBadLink = false
+    applyTheme(theme.builtIn().colors)
+    ' Nearly every start has nothing to put back, and a Video node is a lot to make for that
+    if playback.hasCaptionsToPutBack() then playback.putCaptionsBack(createObject("roSGNode", "Video"))
+
+    m.serverTask.observeFieldScoped("profiles", "onFirstProfiles")
+    m.serverTask.observeField("signedIn", "onSignedIn")
+    m.serverTask.observeField("home", "onHomeAnswer")
+    m.serverTask.observeField("signedOut", "onSignedOut")
+    m.serverTask.observeField("savedLock", "onSavedLock")
+end sub
+
+sub start(link as dynamic)
+    m.link = link
+    m.serverTask.control = "run"
+end sub
+
+sub applyTheme(colors as object)
+    ' Roku only shows backgroundColor when there's no background picture
+    m.top.backgroundUri = ""
+    m.top.backgroundColor = colors.background
+    palette = createObject("roSGNode", "RSGPalette")
+    palette.colors = {
+        DialogBackgroundColor: colors.dialog,
+        DialogTextColor: colors.text,
+        DialogSecondaryTextColor: colors.secondaryText,
+        DialogItemColor: colors.accent,
+        DialogFocusColor: colors.highlight,
+        DialogFocusItemColor: colors.textOnHighlight,
+        DialogKeyboardColor: colors.background,
+        DialogInputFieldColor: colors.background
+    }
+    m.top.palette = palette
+end sub
+
+sub onFirstProfiles()
+    ' Scoped, because unobserveField also removes the observers other components have on the field
+    m.serverTask.unobserveFieldScoped("profiles")
+    profiles = m.serverTask.profiles
+    person = personToOpen(profiles)
+    if isValid(person) then openPerson(person) else showStart()
+    keepSplash(profiles, person)
+    ' Drawing the keyboard holds everything up for half a second, and a film from a link shouldn't wait for it
+    isStraightToFilm = isValid(m.link) and isValid(person) and not person.asksForPin
+    if profiles.count() = 0 or isStraightToFilm then return
+    m.early = m.top.findNode("early")
+    m.early.observeField("fire", "drawKeyboardEarly")
+    m.early.control = "start"
+end sub
+
+' Somebody who's alone here, or who a link is for. Otherwise they say so themselves
+function personToOpen(profiles as object) as dynamic
+    if profiles.count() <> 1 and not isValid(m.link) then return invalid
+    id = deepLink.personFor(profiles)
+    for each profile in profiles
+        if profile.id = id then return profile
+    end for
+    return invalid
+end function
+
+sub openPerson(person as object)
+    if person.asksForPin then beginSignIn()
+    replaceScreens("ProfilesScreen", { openNow: person.id })
+end sub
+
+' The logo stays until the first page is complete, or for so long that somebody might think the app has stopped
+sub keepSplash(profiles as object, person as dynamic)
+    if profiles.count() = 0
+        m.uncover.control = "start"
+    else if isValid(person) and not person.asksForPin
+        ' Home is the first page they see, or what a link is for
+        m.entrance.seconds = 2.5
+        m.entrance@.waitFor(["home"])
+        m.serverTask.observeField("signInProblem", "onSignInProblem")
+    else
+        m.entrance@.waitFor(["people", "keyboard"])
+        topScreen().observeField("arePicturesIn", "onPeopleIn")
+        onPeopleIn()
+    end if
+end sub
+
+sub onPeopleIn()
+    if topScreen().arePicturesIn = true then m.entrance@.hasCome("people")
+end sub
+
+' The logo makes way for the page that says what's wrong. This observer stays for good, because unobserveField would also
+' remove the ones the pages have on this field
+sub onSignInProblem()
+    m.entrance@.hasCome("home")
+end sub
+
+sub onEntrance()
+    if m.entrance.isOpen then m.uncover.control = "start"
+end sub
+
+' The logo's picture is as big as the screen, so it shouldn't stay in memory
+sub onUncovered()
+    if m.uncover.state <> "stopped" then return
+    m.top.removeChild(m.splash)
+    m.splash = invalid
+end sub
+
+' Roku takes about half a second to draw a keyboard for the first time, and everything stands still meanwhile. Behind the logo nobody
+' notices, and Search then opens at once. It's too faint to see, but Roku skips what's hidden
+sub drawKeyboardEarly()
+    if isValid(m.keyboard)
+        m.top.removeChild(m.keyboard)
+        m.keyboard = invalid
+        m.isKeyboardDrawn = true
+        m.early.control = "start"
+        return
+    else if m.isKeyboardDrawn
+        ' Said a moment later, as the wait comes after this and would stop the logo halfway through fading
+        m.entrance@.hasCome("keyboard")
+        return
+    end if
+    m.keyboard = m.top.createChild("DynamicMiniKeyboard")
+    m.keyboard.opacity = 0.01
+    m.early.control = "start"
+end sub
+
+sub showStart()
+    beginSignIn()
+    if m.serverTask.profiles.count() = 0
+        replaceScreens("ServerScreen", {})
+    else
+        replaceScreens("ProfilesScreen", {})
+    end if
+end sub
+
+' Roku times the launch, and leaves out the time somebody spends choosing or signing in
+sub beginSignIn()
+    if m.hasLaunched or m.isSigningIn then return
+    m.isSigningIn = true
+    m.top.signalBeacon("AppDialogInitiate")
+end sub
+
+sub onSignedIn(event as object)
+    signedIn = event.getData()
+    if signedIn.visit <> m.serverTask.visit then return
+
+    if m.isSigningIn then m.top.signalBeacon("AppDialogComplete")
+    m.isSigningIn = false
+    m.profile = signedIn.profile
+    m.libraries = []
+    replaceScreens("HomeScreen", { profile: signedIn.profile })
+    m.watcher = signedIn.profile.id
+    if isValid(m.link)
+        followLink()
+    else if signedIn.isNew = true
+        addScreen("TipsScreen", { profile: signedIn.profile })
+    else if signedIn.isEditing = true
+        addScreen("SettingsScreen", { profile: signedIn.profile, isEditing: true })
+    end if
+end sub
+
+' Comes at any time, so it does nothing but look for a title. It waits for somebody who's signing in, and for the app to start
+sub openLink(link as object)
+    m.link = link
+    if isSignedIn()
+        followLink()
+    else if topScreen()?.subtype() = "ProfilesScreen" and not topScreen().isBusy
+        person = personToOpen(m.serverTask.profiles)
+        if isValid(person) then openPerson(person)
+    end if
+end sub
+
+' With Home under it, so that's where Back leads
+sub followLink()
+    link = m.link
+    m.link = invalid
+    if link.id = ""
+        failLink()
+        return
+    end if
+    removeDownTo(1)
+    addScreen("LinkScreen", { profile: m.profile, link: link })
+    topScreen().observeField("hasFailed", "failLink")
+end sub
+
+sub failLink()
+    m.hasBadLink = true
+    goHome()
+    sayBadLink()
+end sub
+
+' Once Home is there to go back to
+sub sayBadLink()
+    if not m.hasBadLink or not isSignedIn() or not m.screens.getChild(0).isReady then return
+    m.hasBadLink = false
+    dialogs.say(tr("This link didn't open"), theme.fillIn(tr("{0} doesn't have that title, or it can't be played here."), m.profile.serverName))
+end sub
+
+sub onHomeAnswer(event as object)
+    if isValid(event.getData().libraries) then m.libraries = event.getData().libraries
+end sub
+
+' Every page behind the settings still shows what was there before child lock changed
+sub onSavedLock(event as object)
+    profile = event.getData().profile
+    if not isValid(profile) or profile.id <> m.watcher then return
+    hasChanged = profile.isChildLocked <> m.profile.isChildLocked
+    m.profile = profile
+    if hasChanged then replaceScreens("HomeScreen", { profile: profile })
+end sub
+
+' Home, or what a link was for
+sub onReady()
+    if not m.hasLaunched
+        m.entrance@.hasCome("home")
+        m.top.signalBeacon("AppLaunchComplete")
+        m.hasLaunched = true
+    end if
+    sayBadLink()
+end sub
+
+' What goes can be asked for again. Back then leads from this page straight Home, and with hardly anything left Home loads
+' again too
+sub freeMemory(level as string)
+    if level = MemoryLevel.FINE or not isSignedIn() then return
+    for i = m.screens.getChildCount() - 2 to 1 step -1
+        screen = m.screens.getChild(i)
+        for each name in PICTURE_PAGES
+            if screen.subtype() = name then m.screens.removeChild(screen)
+        end for
+    end for
+    if level <> MemoryLevel.CRITICAL or m.screens.getChildCount() = 1 then return
+    home = createObject("roSGNode", "HomeScreen")
+    home.visible = false
+    connect(home)
+    m.screens.replaceChild(home, 0)
+    home.details = { profile: m.profile }
+end sub
+
+sub onSignedOut(event as object)
+    signedOut = event.getData()
+    if signedOut.visit = m.serverTask.visit or signedOut.profile.id = m.watcher then showStart()
+    if signedOut.isCancelled then return
+
+    dialogs.say(tr("Removed from this Roku only"), theme.fillIn(tr("{0} didn't answer, so it still lists this Roku as signed in. To finish, open the Jellyfin dashboard, choose Devices, and remove it."), signedOut.profile.serverName))
+end sub
+
+' One at a time, over every page. Not a field, because Roku calls that changed again when the pop-up closes
+sub showPopUp(popUp as object)
+    closePopUp()
+    m.popUp = popUp
+    m.popUp.observeField("isClosed", "closePopUp")
+    m.top.appendChild(m.popUp)
+    m.popUp.setFocus(true)
+end sub
+
+' Takes something because Roku skips a function that takes nothing. A pop-up's isClosed calls it too
+sub closePopUp(_closed = invalid as dynamic)
+    if not isValid(m.popUp) then return
+    m.top.removeChild(m.popUp)
+    m.popUp = invalid
+    topScreen().setFocus(true)
+end sub
+
+sub replaceScreens(name as string, details as object)
+    closePopUp()
+    removeDownTo(0)
+    addScreen(name, details)
+end sub
+
+sub addScreen(name as string, details as object)
+    closePopUp()
+    covered = topScreen()
+    if isValid(covered) then covered.visible = false
+
+    m.serverTask.visit++
+    screen = m.screens.createChild(name)
+    connect(screen)
+    screen.setFocus(true)
+    screen.details = details
+end sub
+
+sub connect(screen as object)
+    screen.serverTask = m.serverTask
+    screen.observeField("goTo", "onGoTo")
+    screen.observeField("isReady", "onReady")
+end sub
+
+sub onGoTo(event as object)
+    request = event.getData()
+    closePopUp()
+    if request.isBack = true
+        removeTopScreen()
+        showTopScreen()
+        return
+    end if
+    isFromLink = topScreen().subtype() = "LinkScreen"
+    if isFromLink
+        ' They have to sign in again first
+        if request.screen = "ProfilesScreen" then m.link = topScreen().details.link
+        removeTopScreen()
+    end if
+    ' A film that never started leaves nothing to come back to
+    if topScreen().subtype() = "PlayerScreen" then removeTopScreen()
+    ' Until the first page is complete, a page only opens another for choosing who's watching or signing in, and Roku
+    ' shouldn't time that. What a link opens is the first page itself
+    if not isFromLink or isValid(m.link) then beginSignIn()
+    if request.screen = "ProfilesScreen" and isValid(m.profile) and m.profile.asksForPin
+        ' Back would open their home screen again without the PIN
+        replaceScreens(request.screen, request.details)
+    else if request.screen = "SearchScreen"
+        openSearch(request.details.words)
+    else
+        addScreen(request.screen, request.details)
+    end if
+end sub
+
+' The star button leads from Home to Search, and from any page further on straight back Home. Search
+' has its own use for it, and while something plays it's Roku's own, for captions. Before somebody's signed in
+' there's no Home to go to. The pages for choosing somebody, signing in or typing an address are all TextScreens. They keep
+' star for themselves, also when there's a Home under them
+function onStar() as boolean
+    if not isSignedIn() or topScreen().isSubtype("TextScreen") then return false
+    if topScreen().subtype() = "PlayerScreen" then return false
+    if m.screens.getChildCount() = 1
+        openSearch("")
+        return true
+    end if
+    goHome()
+    return true
+end function
+
+sub openSearch(words as string)
+    addScreen("SearchScreen", { profile: m.profile, libraries: m.libraries, words: words })
+end sub
+
+function isSignedIn() as boolean
+    return m.screens.getChild(0)?.subtype() = "HomeScreen"
+end function
+
+sub goHome()
+    if m.screens.getChildCount() = 1 then return
+    closePopUp()
+    removeDownTo(1)
+    showTopScreen()
+end sub
+
+sub removeDownTo(count as integer)
+    while m.screens.getChildCount() > count
+        removeTopScreen()
+    end while
+end sub
+
+sub showTopScreen()
+    m.serverTask.visit++
+    screen = topScreen()
+    ' A link waits while somebody signs in again. Back at Home, they've given that up
+    if screen.subtype() = "HomeScreen" then m.link = invalid
+    screen.visible = true
+    screen.setFocus(true)
+end sub
+
+function topScreen() as dynamic
+    return m.screens.getChild(m.screens.getChildCount() - 1)
+end function
+
+sub removeTopScreen()
+    screen = topScreen()
+    ' Hidden first, because that's how a screen learns it has gone: the player stops and puts captions back, and a
+    ' hidden screen ignores answers that come later
+    screen.visible = false
+    m.screens.removeChild(screen)
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+    if key = "options" then return onStar()
+    if key <> "back" or m.screens.getChildCount() < 2 then return false
+
+    removeTopScreen()
+    showTopScreen()
+    return true
+end function

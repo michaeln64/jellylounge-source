@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a Tile adds to an episode's picture on its show's page: its name, date and story underneath. -->
+<component name="EpisodeWords" extends="Group">
+  <script type="text/brighterscript" uri="EpisodeWords.bs" />
+  <interface>
+    <!-- The picture's -->
+    <field id="size" type="vector2d" onChange="onSizeChange" />
+    <field id="episode" type="node" onChange="onEpisodeChange" />
+  </interface>
+  <children>
+    <Label id="name" />
+    <Label id="date" />
+    <Label id="overview" wrap="true" maxLines="3" lineSpacing="2" />
+  </children>
+</component>

@@ -1,0 +1,60 @@
+import "pkg:/source/media/facts.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+sub init()
+    look = theme.builtIn()
+    m.initials = m.top.findNode("initials")
+    m.photo = m.top.findNode("photo")
+    m.urisLeft = []
+    m.photo.observeField("loadStatus", "onPhotoLoaded")
+    m.top.maskUri = "pkg:/images/circle.png"
+    m.top.findNode("plain").blendColor = look.colors.tile
+    theme.styleText(m.initials, look.textSizes.heading, look.colors.softText)
+end sub
+
+sub onSizeChange()
+    size = m.top.size
+    m.top.maskSize = [size, size]
+    m.top.findNode("plain").update({ width: size, height: size })
+    m.initials.update({ width: size, height: size })
+    ' Jellyfin sends people's own photos as big as they are, and one from a phone would fill a tenth of the picture memory
+    m.photo.update({ loadWidth: size * 2, loadHeight: size * 2 })
+end sub
+
+sub onUrisChange()
+    m.urisLeft = m.top.uris
+    m.top.isIn = m.top.uris.count() = 0
+    showNextPhoto()
+end sub
+
+sub showNextPhoto()
+    m.photo.uri = m.urisLeft.shift() ?? ""
+end sub
+
+' A Poster that's given a new address while it's saying that the last one failed never loads it
+sub tryNextSoon()
+    m.pause = createObject("roSGNode", "Timer")
+    m.pause.duration = 0.1
+    m.pause.observeField("fire", "showNextPhoto")
+    m.pause.control = "start"
+end sub
+
+' Fills the circle whatever the photo's shape or size. Roku's own way of doing this leaves a small photo in the corner
+sub onPhotoLoaded()
+    if m.photo.loadStatus = "failed"
+        if m.urisLeft.count() > 0 then tryNextSoon() else m.top.isIn = true
+    end if
+    if m.photo.loadStatus <> "ready" then return
+    size = m.top.size
+    scale = size / m.photo.bitmapWidth
+    if size / m.photo.bitmapHeight > scale then scale = size / m.photo.bitmapHeight
+    width = m.photo.bitmapWidth * scale
+    height = m.photo.bitmapHeight * scale
+    m.photo.update({ width: width, height: height, translation: [(size - width) / 2, (size - height) / 2] })
+    m.top.isIn = true
+end sub
+
+sub onPersonChange()
+    theme.write(m.initials, media.initialsOf(m.top.person))
+end sub

@@ -1,0 +1,23 @@
+' Many Rokus can't play Dolby sound themselves and pass it on to the TV. Some TVs and soundbars say they can play it when
+' they only have stereo, and stay silent. An app can't find that out, so somebody can ask for plain stereo here. It's for
+' everyone on this Roku, as they share the TV.
+namespace playback
+
+    const LEGACY_AUDIO_KEY = "legacyAudio"
+
+    function isLegacyAudioOn() as boolean
+        return createObject("roRegistrySection", "app").read(playback.LEGACY_AUDIO_KEY) = "on"
+    end function
+
+    sub setLegacyAudio(isOn as boolean)
+        section = createObject("roRegistrySection", "app")
+        if isOn then section.write(playback.LEGACY_AUDIO_KEY, "on") else section.delete(playback.LEGACY_AUDIO_KEY)
+        section.flush()
+    end sub
+
+    ' False for a TV that says it can't play Dolby. Those get stereo without anybody asking for it
+    function canSendDolby(device as object) as boolean
+        return device.canDecodeAudio({ Codec: "ac3", ChCnt: 2 }).Result = true or device.canDecodeAudio({ Codec: "eac3", ChCnt: 2 }).Result = true
+    end function
+
+end namespace

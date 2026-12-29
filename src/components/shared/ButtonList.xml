@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="ButtonList" extends="LabelList">
+  <script type="text/brighterscript" uri="ButtonList.bs" />
+  <interface>
+    <!-- [{ id, title }]. One that removes something also has askAgain: it's red, and asks for a second press with these words -->
+    <field id="buttons" type="array" onChange="onButtonsChange" />
+    <!-- Ignores presses while an answer is on its way -->
+    <field id="isPaused" type="boolean" />
+    <!-- The id of the button somebody pressed -->
+    <field id="pressed" type="string" alwaysNotify="true" />
+  </interface>
+</component>

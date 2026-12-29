@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the text-and-buttons screens have in common. They extend this one. -->
+<component name="TextScreen" extends="Screen">
+  <script type="text/brighterscript" uri="TextScreen.bs" />
+  <children>
+    <PageGlow id="glow" />
+    <LayoutGroup id="column" itemSpacings="[24, 48]">
+      <Label id="heading" width="1100" wrap="true" />
+      <Label id="words" width="1100" wrap="true" lineSpacing="8" />
+      <ButtonList id="buttonList" />
+    </LayoutGroup>
+  </children>
+</component>

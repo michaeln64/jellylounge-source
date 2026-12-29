@@ -1,0 +1,62 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/tiles.bs"
+
+' Tells a short press of OK from a held one, for lists and buttons that have a "hold" timer and two fields to say which it was.
+' Roku's lists choose a title as soon as OK goes down, so it only opens once OK comes up again.
+
+' Counted in small steps of 0.1 s. When a slow Roku is busy, a single long wait could be over before the app hears that OK came up
+const HOLD_STEPS = 6
+
+sub watchForHold(pressedField = "pressedTile" as string, heldField = "heldTile" as string)
+    m.pressedField = pressedField
+    m.heldField = heldField
+    m.isOkDown = false
+    m.waiting = invalid
+    m.hold = m.top.findNode("hold")
+    m.hold.observeField("fire", "onHoldStep")
+end sub
+
+' For onKeyEvent. The list gets the key first and names the title after it
+function takeOk(key as string, press as boolean) as boolean
+    waiting = m.waiting
+    m.isOkDown = key = "OK" and press
+    m.waiting = invalid
+    m.hold.control = "stop"
+    if key <> "OK" or press or not isValid(waiting) then return false
+    if type(waiting) = "roSGNode" then waiting = copyOf(waiting)
+    m.top.setField(m.pressedField, waiting)
+    return true
+end function
+
+' A field that names a tile counts as changed again whenever the tile changes, and a tile still changes when its picture
+' comes in late. So a press hands over a copy, without the counter that arrivals.bs gave the tile
+function copyOf(tile as object) as object
+    copy = tile.clone(false)
+    if copy.hasField("arrivals") then copy.removeField("arrivals")
+    return copy
+end function
+
+' What can't be marked has nothing to wait for
+sub chooseTile(tile as object)
+    if not m.isOkDown or not media.canMark(tile)
+        m.top.pressedTile = copyOf(tile)
+        return
+    end if
+    waitForRelease(tile)
+end sub
+
+' What was chosen: a tile, or the id of a button
+sub waitForRelease(chosen as dynamic)
+    m.waiting = chosen
+    m.steps = 0
+    m.hold.control = "start"
+end sub
+
+sub onHoldStep()
+    m.steps++
+    if m.steps < HOLD_STEPS then return
+    m.hold.control = "stop"
+    waiting = m.waiting
+    m.waiting = invalid
+    if isValid(waiting) and m.top.isInFocusChain() then m.top.setField(m.heldField, waiting)
+end sub

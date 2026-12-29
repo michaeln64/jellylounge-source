@@ -1,0 +1,30 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+sub init()
+    look = theme.builtIn()
+    m.label = m.top.findNode("label")
+    m.button = m.top.findNode("button")
+    theme.styleText(m.label, look.textSizes.body, look.colors.text)
+    m.button.buttons = [{ id: "retry", title: tr("Try again") }]
+    m.button.observeField("pressed", "onPressed")
+    m.top.observeField("focusedChild", "onFocusChange")
+    onWordsChange()
+end sub
+
+sub onWordsChange()
+    m.top.visible = m.top.words <> ""
+    theme.write(m.label, m.top.words)
+    m.button.visible = m.top.canRetry
+    m.button.translation = [0, m.label.boundingRect().height + 32]
+    if m.top.visible then createObject("roAudioGuide").say(m.top.words, false, true)
+end sub
+
+sub onFocusChange()
+    if m.top.hasFocus() then m.button.setFocus(true)
+end sub
+
+' The button keeps the focus while the notice is hidden and the answer is on its way
+sub onPressed()
+    if m.top.visible then m.top.retry = "pressed"
+end sub

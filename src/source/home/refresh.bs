@@ -1,0 +1,19 @@
+' Where the focus goes when the home rows are swapped for ones the server just sent.
+namespace home
+
+    ' The rows are [{ title, tiles }], where tiles is how many the row has. Place is the [row, column] from before.
+    ' Gives [row, column] for the row with that title: the same tile along it, or its last one when it has fewer.
+    ' A library and a collection can have the same name, and then it's the one nearest to the old row.
+    ' Invalid when no row has the title
+    function samePlace(rows as object, title as string, place as object) as dynamic
+        nearest = -1
+        for i = 0 to rows.count() - 1
+            if rows[i].title = title and (nearest < 0 or abs(i - place[0]) < abs(nearest - place[0])) then nearest = i
+        end for
+        if nearest < 0 then return invalid
+        last = rows[nearest].tiles - 1
+        if place[1] > last then return [nearest, last]
+        return [nearest, place[1]]
+    end function
+
+end namespace

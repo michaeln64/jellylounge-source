@@ -1,0 +1,48 @@
+import "pkg:/components/shared/dialogs.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/text.bs"
+
+' Holding OK on a title marks it as watched, or not watched any more. The tick changes at once and goes back if the server
+' doesn't save it. For screens that have m.profile and give the server's "marked" to settleMark.
+
+sub markTile(tile as object)
+    ' One at a time
+    if isValid(m.marking) then return
+    isWatched = not tile.isWatched
+    m.marking = { tile: showMark(tile, isWatched, 0), wasWatched: tile.isWatched, watchedPart: tile.watchedPart }
+    words = tr("Not watched")
+    if isWatched then words = tr("Watched")
+    if not isValid(m.markGuide) then m.markGuide = createObject("roAudioGuide")
+    m.markGuide.say(words, true, true)
+    ask("markWatched", { profileId: m.profile.id, id: tile.id, isWatched: isWatched })
+end sub
+
+' Also hears about marks made in other places. False for those
+function settleMark(answer as object) as boolean
+    if not isValid(m.marking) or m.marking.tile.id <> answer.id then return false
+    before = m.marking
+    m.marking = invalid
+    if answer.isSaved then return true
+    showMark(before.tile, before.wasWatched, before.watchedPart)
+    if m.top.visible then sayNotSaved()
+    return true
+end function
+
+' A new tile takes the old one's place. Changing the old one would count as another press, for the list that named it
+function showMark(tile as object, isWatched as boolean, watchedPart as float) as object
+    fresh = tile.clone(false)
+    fresh.update({ isWatched: isWatched, watchedPart: watchedPart })
+    row = tile.getParent()
+    if not isValid(row) then return fresh
+    for i = 0 to row.getChildCount() - 1
+        if row.getChild(i).isSameNode(tile)
+            row.replaceChild(fresh, i)
+            exit for
+        end if
+    end for
+    return fresh
+end function
+
+sub sayNotSaved()
+    dialogs.say(tr("That didn't save"), tr("The server didn't answer. Try again in a moment."))
+end sub

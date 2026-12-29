@@ -1,0 +1,25 @@
+function isValid(value as dynamic) as boolean
+    return type(value) <> "<uninitialized>" and value <> invalid
+end function
+
+function isText(value as dynamic) as boolean
+    return isValid(value) and isValid(getInterface(value, "ifString"))
+end function
+
+function isWhole(value as dynamic) as boolean
+    return isValid(value) and isValid(getInterface(value, "ifInt"))
+end function
+
+function isNumber(value as dynamic) as boolean
+    if not isValid(value) then return false
+    for each kind in ["ifInt", "ifLongInt", "ifFloat", "ifDouble"]
+        if isValid(getInterface(value, kind)) then return true
+    end for
+    return false
+end function
+
+' For something from a server that should be text but might be missing
+function textOrNothing(value as dynamic) as string
+    if isText(value) then return value
+    return ""
+end function

@@ -1,0 +1,1215 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file source-language="en-US" target-language="en-US" datatype="x-brightscript" original="JellyLounge">
+    <body>
+      <trans-unit id="1">
+        <source>This link didn't open</source>
+        <target>This link didn't open</target>
+      </trans-unit>
+      <trans-unit id="2">
+        <source>{0} doesn't have that title, or it can't be played here.</source>
+        <target>{0} doesn't have that title, or it can't be played here.</target>
+      </trans-unit>
+      <trans-unit id="3">
+        <source>Removed from this Roku only</source>
+        <target>Removed from this Roku only</target>
+      </trans-unit>
+      <trans-unit id="4">
+        <source>{0} didn't answer, so it still lists this Roku as signed in. To finish, open the Jellyfin dashboard, choose Devices, and remove it.</source>
+        <target>{0} didn't answer, so it still lists this Roku as signed in. To finish, open the Jellyfin dashboard, choose Devices, and remove it.</target>
+      </trans-unit>
+      <trans-unit id="5">
+        <source>Home</source>
+        <target>Home</target>
+      </trans-unit>
+      <trans-unit id="6">
+        <source>Nothing here yet.</source>
+        <target>Nothing here yet.</target>
+      </trans-unit>
+      <trans-unit id="7">
+        <source>The server didn't answer. Check that it's on, then try again.</source>
+        <target>The server didn't answer. Check that it's on, then try again.</target>
+      </trans-unit>
+      <trans-unit id="8">
+        <source>{0} of {1}</source>
+        <target>{0} of {1}</target>
+      </trans-unit>
+      <trans-unit id="9">
+        <source>Account and settings</source>
+        <target>Account and settings</target>
+      </trans-unit>
+      <trans-unit id="10">
+        <source>Search</source>
+        <target>Search</target>
+      </trans-unit>
+      <trans-unit id="11">
+        <source>Switch user</source>
+        <target>Switch user</target>
+      </trans-unit>
+      <trans-unit id="12">
+        <source>Roku has no letters for Japanese, Chinese, Korean, Arabic and some other languages, so those titles say 'Text not supported'. We're working on a server plugin to help with this.</source>
+        <target>Roku has no letters for Japanese, Chinese, Korean, Arabic and some other languages, so those titles say 'Text not supported'. We're working on a server plugin to help with this.</target>
+      </trans-unit>
+      <trans-unit id="13">
+        <source>For now, open the Jellyfin dashboard, set each library's preferred download language to English, and refresh its metadata with Replace all metadata. That also replaces changes made by hand. If somebody else looks after the server, ask them.</source>
+        <target>For now, open the Jellyfin dashboard, set each library's preferred download language to English, and refresh its metadata with Replace all metadata. That also replaces changes made by hand. If somebody else looks after the server, ask them.</target>
+      </trans-unit>
+      <trans-unit id="14">
+        <source>Some titles can't be shown</source>
+        <target>Some titles can't be shown</target>
+      </trans-unit>
+      <trans-unit id="15">
+        <source>Pause</source>
+        <target>Pause</target>
+      </trans-unit>
+      <trans-unit id="16">
+        <source>Play</source>
+        <target>Play</target>
+      </trans-unit>
+      <trans-unit id="17">
+        <source>Start over</source>
+        <target>Start over</target>
+      </trans-unit>
+      <trans-unit id="18">
+        <source>Next episode</source>
+        <target>Next episode</target>
+      </trans-unit>
+      <trans-unit id="19">
+        <source>Subtitles</source>
+        <target>Subtitles</target>
+      </trans-unit>
+      <trans-unit id="20">
+        <source>Audio</source>
+        <target>Audio</target>
+      </trans-unit>
+      <trans-unit id="21">
+        <source>This didn't play. The file may be damaged, or the server may be too busy to convert it for your Roku.</source>
+        <target>This didn't play. The file may be damaged, or the server may be too busy to convert it for your Roku.</target>
+      </trans-unit>
+      <trans-unit id="22">
+        <source>Up next</source>
+        <target>Up next</target>
+      </trans-unit>
+      <trans-unit id="23">
+        <source>Play in {0}</source>
+        <target>Play in {0}</target>
+      </trans-unit>
+      <trans-unit id="24">
+        <source>Watch credits</source>
+        <target>Watch credits</target>
+      </trans-unit>
+      <trans-unit id="25">
+        <source>Go back</source>
+        <target>Go back</target>
+      </trans-unit>
+      <trans-unit id="26">
+        <source>These subtitles didn't load</source>
+        <target>These subtitles didn't load</target>
+      </trans-unit>
+      <trans-unit id="27">
+        <source>Try other ones from the list.</source>
+        <target>Try other ones from the list.</target>
+      </trans-unit>
+      <trans-unit id="28">
+        <source>More subtitles</source>
+        <target>More subtitles</target>
+      </trans-unit>
+      <trans-unit id="29">
+        <source>Who's watching?</source>
+        <target>Who's watching?</target>
+      </trans-unit>
+      <trans-unit id="30">
+        <source>Add User</source>
+        <target>Add User</target>
+      </trans-unit>
+      <trans-unit id="31">
+        <source>Edit profile</source>
+        <target>Edit profile</target>
+      </trans-unit>
+      <trans-unit id="32">
+        <source>Child lock</source>
+        <target>Child lock</target>
+      </trans-unit>
+      <trans-unit id="33">
+        <source>PIN</source>
+        <target>PIN</target>
+      </trans-unit>
+      <trans-unit id="34">
+        <source>Use arrows to open the profile</source>
+        <target>Use arrows to open the profile</target>
+      </trans-unit>
+      <trans-unit id="35">
+        <source>Use arrows to edit the profile</source>
+        <target>Use arrows to edit the profile</target>
+      </trans-unit>
+      <trans-unit id="36">
+        <source>Forgotten PIN</source>
+        <target>Forgotten PIN</target>
+      </trans-unit>
+      <trans-unit id="37">
+        <source>That's not the PIN. Try again.</source>
+        <target>That's not the PIN. Try again.</target>
+      </trans-unit>
+      <trans-unit id="38">
+        <source>Too many wrong tries. Wait a minute, then try again.</source>
+        <target>Too many wrong tries. Wait a minute, then try again.</target>
+      </trans-unit>
+      <trans-unit id="39">
+        <source>{0} didn't answer. Check that it's on and that this Roku is on the right network.</source>
+        <target>{0} didn't answer. Check that it's on and that this Roku is on the right network.</target>
+      </trans-unit>
+      <trans-unit id="40">
+        <source>Try again</source>
+        <target>Try again</target>
+      </trans-unit>
+      <trans-unit id="41">
+        <source>Choose someone else</source>
+        <target>Choose someone else</target>
+      </trans-unit>
+      <trans-unit id="42">
+        <source>Change address</source>
+        <target>Change address</target>
+      </trans-unit>
+      <trans-unit id="43">
+        <source>Remove {0}</source>
+        <target>Remove {0}</target>
+      </trans-unit>
+      <trans-unit id="44">
+        <source>Press again to remove {0}</source>
+        <target>Press again to remove {0}</target>
+      </trans-unit>
+      <trans-unit id="45">
+        <source>Can't reach your server</source>
+        <target>Can't reach your server</target>
+      </trans-unit>
+      <trans-unit id="46">
+        <source>To add somebody else, first make room: open somebody's home screen, press the star button twice, and choose Remove user.</source>
+        <target>To add somebody else, first make room: open somebody's home screen, press the star button twice, and choose Remove user.</target>
+      </trans-unit>
+      <trans-unit id="47">
+        <source>This Roku has room for {0} people</source>
+        <target>This Roku has room for {0} people</target>
+      </trans-unit>
+      <trans-unit id="48">
+        <source>Account</source>
+        <target>Account</target>
+      </trans-unit>
+      <trans-unit id="49">
+        <source>Or use your voice: hold the microphone button on your remote and say a title or a name.</source>
+        <target>Or use your voice: hold the microphone button on your remote and say a title or a name.</target>
+      </trans-unit>
+      <trans-unit id="50">
+        <source>Search for films, shows, episodes, collections and people.</source>
+        <target>Search for films, shows, episodes, collections and people.</target>
+      </trans-unit>
+      <trans-unit id="51">
+        <source>Nothing found for “{0}”.</source>
+        <target>Nothing found for “{0}”.</target>
+      </trans-unit>
+      <trans-unit id="52">
+        <source>Type another address that leads to {0}, such as one that works away from home.</source>
+        <target>Type another address that leads to {0}, such as one that works away from home.</target>
+      </trans-unit>
+      <trans-unit id="53">
+        <source>Add a second address</source>
+        <target>Add a second address</target>
+      </trans-unit>
+      <trans-unit id="54">
+        <source>This Roku uses {0} for {1}. Type the new address.</source>
+        <target>This Roku uses {0} for {1}. Type the new address.</target>
+      </trans-unit>
+      <trans-unit id="55">
+        <source>Use {0}</source>
+        <target>Use {0}</target>
+      </trans-unit>
+      <trans-unit id="56">
+        <source>This Roku uses {0} for {1}. Type the new address, or choose one that somebody else here uses.</source>
+        <target>This Roku uses {0} for {1}. Type the new address, or choose one that somebody else here uses.</target>
+      </trans-unit>
+      <trans-unit id="57">
+        <source>{0} is a different server from {1}. A second address has to lead to the same one.</source>
+        <target>{0} is a different server from {1}. A second address has to lead to the same one.</target>
+      </trans-unit>
+      <trans-unit id="58">
+        <source>{0} is a different server from {1}, so your sign-in doesn't work there. To use that one, choose Add User on the page that asks who's watching.</source>
+        <target>{0} is a different server from {1}, so your sign-in doesn't work there. To use that one, choose Add User on the page that asks who's watching.</target>
+      </trans-unit>
+      <trans-unit id="59">
+        <source>That's another server</source>
+        <target>That's another server</target>
+      </trans-unit>
+      <trans-unit id="60">
+        <source>Already in use</source>
+        <target>Already in use</target>
+      </trans-unit>
+      <trans-unit id="61">
+        <source>This Roku already uses {0}.</source>
+        <target>This Roku already uses {0}.</target>
+      </trans-unit>
+      <trans-unit id="62">
+        <source>It's the same server, so you stay signed in. This Roku will use {0} instead of {1}.</source>
+        <target>It's the same server, so you stay signed in. This Roku will use {0} instead of {1}.</target>
+      </trans-unit>
+      <trans-unit id="63">
+        <source>Change to this address?</source>
+        <target>Change to this address?</target>
+      </trans-unit>
+      <trans-unit id="64">
+        <source>Change it</source>
+        <target>Change it</target>
+      </trans-unit>
+      <trans-unit id="65">
+        <source>{0} leads to {1} too. This Roku will use whichever of the two addresses answers.</source>
+        <target>{0} leads to {1} too. This Roku will use whichever of the two addresses answers.</target>
+      </trans-unit>
+      <trans-unit id="66">
+        <source>Add this address?</source>
+        <target>Add this address?</target>
+      </trans-unit>
+      <trans-unit id="67">
+        <source>Add it</source>
+        <target>Add it</target>
+      </trans-unit>
+      <trans-unit id="68">
+        <source>This Roku reaches {0} at {1}. You can add a second address, such as one that works away from home.</source>
+        <target>This Roku reaches {0} at {1}. You can add a second address, such as one that works away from home.</target>
+      </trans-unit>
+      <trans-unit id="69">
+        <source>This Roku tries {0} first. If that doesn't answer, it uses {1}.</source>
+        <target>This Roku tries {0} first. If that doesn't answer, it uses {1}.</target>
+      </trans-unit>
+      <trans-unit id="70">
+        <source>Change {0}</source>
+        <target>Change {0}</target>
+      </trans-unit>
+      <trans-unit id="71">
+        <source>Server addresses</source>
+        <target>Server addresses</target>
+      </trans-unit>
+      <trans-unit id="72">
+        <source>Connect</source>
+        <target>Connect</target>
+      </trans-unit>
+      <trans-unit id="73">
+        <source>Type the address you use to open Jellyfin in a web browser. For example jellyfin.example.com, or 192.168.1.20:8096.</source>
+        <target>Type the address you use to open Jellyfin in a web browser. For example jellyfin.example.com, or 192.168.1.20:8096.</target>
+      </trans-unit>
+      <trans-unit id="74">
+        <source>Choose a server this Roku already uses, or type the address of another one. For security, everyone signs in for themselves, so check that it's the server you want.</source>
+        <target>Choose a server this Roku already uses, or type the address of another one. For security, everyone signs in for themselves, so check that it's the server you want.</target>
+      </trans-unit>
+      <trans-unit id="75">
+        <source>Connect to your Jellyfin server</source>
+        <target>Connect to your Jellyfin server</target>
+      </trans-unit>
+      <trans-unit id="76">
+        <source>Couldn't connect</source>
+        <target>Couldn't connect</target>
+      </trans-unit>
+      <trans-unit id="77">
+        <source>That doesn't look like a server address. It should look like jellyfin.example.com or 192.168.1.20:8096.</source>
+        <target>That doesn't look like a server address. It should look like jellyfin.example.com or 192.168.1.20:8096.</target>
+      </trans-unit>
+      <trans-unit id="78">
+        <source>This Roku doesn't trust the security certificate at {0}, so it stopped before sending anything. Whoever looks after the server needs to fix the certificate.</source>
+        <target>This Roku doesn't trust the security certificate at {0}, so it stopped before sending anything. Whoever looks after the server needs to fix the certificate.</target>
+      </trans-unit>
+      <trans-unit id="79">
+        <source>{0} sends visitors on to a different address. Enter the address Jellyfin itself uses.</source>
+        <target>{0} sends visitors on to a different address. Enter the address Jellyfin itself uses.</target>
+      </trans-unit>
+      <trans-unit id="80">
+        <source>{0} sends visitors on to {1}. If you know that address, enter it instead.</source>
+        <target>{0} sends visitors on to {1}. If you know that address, enter it instead.</target>
+      </trans-unit>
+      <trans-unit id="81">
+        <source>Something answered at {0}, but it isn't a Jellyfin server. Check the address and the port number.</source>
+        <target>Something answered at {0}, but it isn't a Jellyfin server. Check the address and the port number.</target>
+      </trans-unit>
+      <trans-unit id="82">
+        <source>The server is still starting, or hasn't been set up yet. Try again in a minute.</source>
+        <target>The server is still starting, or hasn't been set up yet. Try again in a minute.</target>
+      </trans-unit>
+      <trans-unit id="83">
+        <source>The server runs Jellyfin {0}. This app needs {1} or newer.</source>
+        <target>The server runs Jellyfin {0}. This app needs {1} or newer.</target>
+      </trans-unit>
+      <trans-unit id="84">
+        <source>Nothing answered at {0}. Check the address, and that the server is on and can be reached from this network.</source>
+        <target>Nothing answered at {0}. Check the address, and that the server is on and can be reached from this network.</target>
+      </trans-unit>
+      <trans-unit id="85">
+        <source>Anyone between this Roku and {0} could read your password and see what you watch. An address that starts with https is safer.</source>
+        <target>Anyone between this Roku and {0} could read your password and see what you watch. An address that starts with https is safer.</target>
+      </trans-unit>
+      <trans-unit id="86">
+        <source>This connection isn't encrypted</source>
+        <target>This connection isn't encrypted</target>
+      </trans-unit>
+      <trans-unit id="87">
+        <source>Use it anyway</source>
+        <target>Use it anyway</target>
+      </trans-unit>
+      <trans-unit id="88">
+        <source>Add a network</source>
+        <target>Add a network</target>
+      </trans-unit>
+      <trans-unit id="89">
+        <source>None of the shows in your library say who made them.</source>
+        <target>None of the shows in your library say who made them.</target>
+      </trans-unit>
+      <trans-unit id="90">
+        <source>This is on your home screen. Press OK to take it off.</source>
+        <target>This is on your home screen. Press OK to take it off.</target>
+      </trans-unit>
+      <trans-unit id="91">
+        <source>Press OK to add this to your home screen.</source>
+        <target>Press OK to add this to your home screen.</target>
+      </trans-unit>
+      <trans-unit id="92">
+        <source>Done</source>
+        <target>Done</target>
+      </trans-unit>
+      <trans-unit id="93">
+        <source>Version {0}</source>
+        <target>Version {0}</target>
+      </trans-unit>
+      <trans-unit id="94">
+        <source>{0} is an independent app. It isn't made or endorsed by the Jellyfin project or by Roku.</source>
+        <target>{0} is an independent app. It isn't made or endorsed by the Jellyfin project or by Roku.</target>
+      </trans-unit>
+      <trans-unit id="95">
+        <source>By using it, you agree to the terms of use. Scan the code to read them. The privacy policy is on the website too.</source>
+        <target>By using it, you agree to the terms of use. Scan the code to read them. The privacy policy is on the website too.</target>
+      </trans-unit>
+      <trans-unit id="96">
+        <source>App information</source>
+        <target>App information</target>
+      </trans-unit>
+      <trans-unit id="97">
+        <source>Scan for help and more</source>
+        <target>Scan for help and more</target>
+      </trans-unit>
+      <trans-unit id="98">
+        <source>Scan for the terms of use</source>
+        <target>Scan for the terms of use</target>
+      </trans-unit>
+      <trans-unit id="99">
+        <source>The website is {0}, and the terms of use are at {1}</source>
+        <target>The website is {0}, and the terms of use are at {1}</target>
+      </trans-unit>
+      <trans-unit id="100">
+        <source>Reset</source>
+        <target>Reset</target>
+      </trans-unit>
+      <trans-unit id="101">
+        <source>Press again to reset</source>
+        <target>Press again to reset</target>
+      </trans-unit>
+      <trans-unit id="102">
+        <source>Or use your voice: hold the microphone button on your remote and say a name.</source>
+        <target>Or use your voice: hold the microphone button on your remote and say a name.</target>
+      </trans-unit>
+      <trans-unit id="103">
+        <source>That's all there's room for</source>
+        <target>That's all there's room for</target>
+      </trans-unit>
+      <trans-unit id="104">
+        <source>The home screen has room for {0} networks. Take one off first.</source>
+        <target>The home screen has room for {0} networks. Take one off first.</target>
+      </trans-unit>
+      <trans-unit id="105">
+        <source>That didn't save</source>
+        <target>That didn't save</target>
+      </trans-unit>
+      <trans-unit id="106">
+        <source>The server didn't answer. Try again in a moment.</source>
+        <target>The server didn't answer. Try again in a moment.</target>
+      </trans-unit>
+      <trans-unit id="107">
+        <source>Networks</source>
+        <target>Networks</target>
+      </trans-unit>
+      <trans-unit id="108">
+        <source>Choose from the networks that your shows are on.</source>
+        <target>Choose from the networks that your shows are on.</target>
+      </trans-unit>
+      <trans-unit id="109">
+        <source>Press up or down to move this network, and OK to put it down.</source>
+        <target>Press up or down to move this network, and OK to put it down.</target>
+      </trans-unit>
+      <trans-unit id="110">
+        <source>Press OK to pick this network up.</source>
+        <target>Press OK to pick this network up.</target>
+      </trans-unit>
+      <trans-unit id="111">
+        <source>This network is on your home screen. Press OK to take it off, or right to move it.</source>
+        <target>This network is on your home screen. Press OK to take it off, or right to move it.</target>
+      </trans-unit>
+      <trans-unit id="112">
+        <source>This network isn't on your home screen any more. Press OK to put it back.</source>
+        <target>This network isn't on your home screen any more. Press OK to put it back.</target>
+      </trans-unit>
+      <trans-unit id="113">
+        <source>Home rows</source>
+        <target>Home rows</target>
+      </trans-unit>
+      <trans-unit id="114">
+        <source>Press up or down to move this row, and OK to put it down.</source>
+        <target>Press up or down to move this row, and OK to put it down.</target>
+      </trans-unit>
+      <trans-unit id="115">
+        <source>Press OK to pick this row up.</source>
+        <target>Press OK to pick this row up.</target>
+      </trans-unit>
+      <trans-unit id="116">
+        <source>This row is on your home screen. Press OK to take it off, or right to move it.</source>
+        <target>This row is on your home screen. Press OK to take it off, or right to move it.</target>
+      </trans-unit>
+      <trans-unit id="117">
+        <source>This row isn't on your home screen. Press OK to add it.</source>
+        <target>This row isn't on your home screen. Press OK to add it.</target>
+      </trans-unit>
+      <trans-unit id="118">
+        <source>Signed in to {0}</source>
+        <target>Signed in to {0}</target>
+      </trans-unit>
+      <trans-unit id="119">
+        <source>Your account</source>
+        <target>Your account</target>
+      </trans-unit>
+      <trans-unit id="120">
+        <source>Switch profile</source>
+        <target>Switch profile</target>
+      </trans-unit>
+      <trans-unit id="121">
+        <source>Choose who's watching, or add somebody new.</source>
+        <target>Choose who's watching, or add somebody new.</target>
+      </trans-unit>
+      <trans-unit id="122">
+        <source>Ask for six arrow presses, in an order only you know, before your profile opens on this Roku.</source>
+        <target>Ask for six arrow presses, in an order only you know, before your profile opens on this Roku.</target>
+      </trans-unit>
+      <trans-unit id="123">
+        <source>Asked for before anything changes on this page. This profile still opens without it.</source>
+        <target>Asked for before anything changes on this page. This profile still opens without it.</target>
+      </trans-unit>
+      <trans-unit id="124">
+        <source>This Roku asks for your PIN before it opens your profile. Press OK to remove it.</source>
+        <target>This Roku asks for your PIN before it opens your profile. Press OK to remove it.</target>
+      </trans-unit>
+      <trans-unit id="125">
+        <source>Only show children's and family titles rated U, or the same in other countries. Put a PIN on the other profiles too, so children can't open those.</source>
+        <target>Only show children's and family titles rated U, or the same in other countries. Put a PIN on the other profiles too, so children can't open those.</target>
+      </trans-unit>
+      <trans-unit id="126">
+        <source>Only children's and family titles rated U show. Turning this off takes the PIN.</source>
+        <target>Only children's and family titles rated U show. Turning this off takes the PIN.</target>
+      </trans-unit>
+      <trans-unit id="127">
+        <source>Family safety</source>
+        <target>Family safety</target>
+      </trans-unit>
+      <trans-unit id="128">
+        <source>Family friendly banner</source>
+        <target>Family friendly banner</target>
+      </trans-unit>
+      <trans-unit id="129">
+        <source>Keep the big banner on your home screen to titles rated 15 and below. Nothing else changes.</source>
+        <target>Keep the big banner on your home screen to titles rated 15 and below. Nothing else changes.</target>
+      </trans-unit>
+      <trans-unit id="130">
+        <source>The language films and shows start in, such as the one they were made in. You can change it while you watch.</source>
+        <target>The language films and shows start in, such as the one they were made in. You can change it while you watch.</target>
+      </trans-unit>
+      <trans-unit id="131">
+        <source>The language of the subtitles that films and shows start with. They leave out what's spoken in that language already.</source>
+        <target>The language of the subtitles that films and shows start with. They leave out what's spoken in that language already.</target>
+      </trans-unit>
+      <trans-unit id="132">
+        <source>Always show subtitles</source>
+        <target>Always show subtitles</target>
+      </trans-unit>
+      <trans-unit id="133">
+        <source>Show them even when people speak that language, as well as when they speak another one.</source>
+        <target>Show them even when people speak that language, as well as when they speak another one.</target>
+      </trans-unit>
+      <trans-unit id="134">
+        <source>Legacy audio</source>
+        <target>Legacy audio</target>
+      </trans-unit>
+      <trans-unit id="135">
+        <source>For TVs that say they support Dolby but only play stereo. Turn this on if films have no sound, or you can't hear the voices. It's for everyone on this Roku.</source>
+        <target>For TVs that say they support Dolby but only play stereo. Turn this on if films have no sound, or you can't hear the voices. It's for everyone on this Roku.</target>
+      </trans-unit>
+      <trans-unit id="136">
+        <source>Playback</source>
+        <target>Playback</target>
+      </trans-unit>
+      <trans-unit id="137">
+        <source>On</source>
+        <target>On</target>
+      </trans-unit>
+      <trans-unit id="138">
+        <source>Off</source>
+        <target>Off</target>
+      </trans-unit>
+      <trans-unit id="139">
+        <source>Home screen</source>
+        <target>Home screen</target>
+      </trans-unit>
+      <trans-unit id="140">
+        <source>Choose which libraries and collections are on your home screen, and put them in order.</source>
+        <target>Choose which libraries and collections are on your home screen, and put them in order.</target>
+      </trans-unit>
+      <trans-unit id="141">
+        <source>Choose which networks are on your home screen, and put them in order.</source>
+        <target>Choose which networks are on your home screen, and put them in order.</target>
+      </trans-unit>
+      <trans-unit id="142">
+        <source>Server</source>
+        <target>Server</target>
+      </trans-unit>
+      <trans-unit id="143">
+        <source>Addresses</source>
+        <target>Addresses</target>
+      </trans-unit>
+      <trans-unit id="144">
+        <source>Change your server's address, or add a second one for when the first one doesn't answer.</source>
+        <target>Change your server's address, or add a second one for when the first one doesn't answer.</target>
+      </trans-unit>
+      <trans-unit id="145">
+        <source>Remove user</source>
+        <target>Remove user</target>
+      </trans-unit>
+      <trans-unit id="146">
+        <source>Takes {0} off this Roku only. Their account and what they've watched stay on the server.</source>
+        <target>Takes {0} off this Roku only. Their account and what they've watched stay on the server.</target>
+      </trans-unit>
+      <trans-unit id="147">
+        <source>The version of the app, its terms of use, and its website.</source>
+        <target>The version of the app, its terms of use, and its website.</target>
+      </trans-unit>
+      <trans-unit id="148">
+        <source>Use arrows to change the addresses</source>
+        <target>Use arrows to change the addresses</target>
+      </trans-unit>
+      <trans-unit id="149">
+        <source>Child lock is on</source>
+        <target>Child lock is on</target>
+      </trans-unit>
+      <trans-unit id="150">
+        <source>Child lock needs the PIN. Turn child lock off first, and then you can remove the PIN.</source>
+        <target>Child lock needs the PIN. Turn child lock off first, and then you can remove the PIN.</target>
+      </trans-unit>
+      <trans-unit id="151">
+        <source>Use arrows to remove the PIN</source>
+        <target>Use arrows to remove the PIN</target>
+      </trans-unit>
+      <trans-unit id="152">
+        <source>Choose six arrows you'll remember</source>
+        <target>Choose six arrows you'll remember</target>
+      </trans-unit>
+      <trans-unit id="153">
+        <source>Use arrows to turn child lock off</source>
+        <target>Use arrows to turn child lock off</target>
+      </trans-unit>
+      <trans-unit id="154">
+        <source>Use arrows to turn child lock on</source>
+        <target>Use arrows to turn child lock on</target>
+      </trans-unit>
+      <trans-unit id="155">
+        <source>Choose six arrows that children don't know</source>
+        <target>Choose six arrows that children don't know</target>
+      </trans-unit>
+      <trans-unit id="156">
+        <source>Continue to profile</source>
+        <target>Continue to profile</target>
+      </trans-unit>
+      <trans-unit id="157">
+        <source>New PIN</source>
+        <target>New PIN</target>
+      </trans-unit>
+      <trans-unit id="158">
+        <source>Use the same arrows once more</source>
+        <target>Use the same arrows once more</target>
+      </trans-unit>
+      <trans-unit id="159">
+        <source>Those two weren't the same. Choose six arrows</source>
+        <target>Those two weren't the same. Choose six arrows</target>
+      </trans-unit>
+      <trans-unit id="160">
+        <source>Use arrows to remove {0}</source>
+        <target>Use arrows to remove {0}</target>
+      </trans-unit>
+      <trans-unit id="161">
+        <source>{0}, selected</source>
+        <target>{0}, selected</target>
+      </trans-unit>
+      <trans-unit id="162">
+        <source>{0}, watched</source>
+        <target>{0}, watched</target>
+      </trans-unit>
+      <trans-unit id="163">
+        <source>Continue Watching</source>
+        <target>Continue Watching</target>
+      </trans-unit>
+      <trans-unit id="164">
+        <source>Watched</source>
+        <target>Watched</target>
+      </trans-unit>
+      <trans-unit id="165">
+        <source>Close</source>
+        <target>Close</target>
+      </trans-unit>
+      <trans-unit id="166">
+        <source>Not watched</source>
+        <target>Not watched</target>
+      </trans-unit>
+      <trans-unit id="167">
+        <source>Your code</source>
+        <target>Your code</target>
+      </trans-unit>
+      <trans-unit id="168">
+        <source>Or scan the QR code</source>
+        <target>Or scan the QR code</target>
+      </trans-unit>
+      <trans-unit id="169">
+        <source>Manual login</source>
+        <target>Manual login</target>
+      </trans-unit>
+      <trans-unit id="170">
+        <source>Open {0} on a computer or phone, and choose Quick Connect in your settings</source>
+        <target>Open {0} on a computer or phone, and choose Quick Connect in your settings</target>
+      </trans-unit>
+      <trans-unit id="171">
+        <source>Use your phone's camera, sign in with your OIDC account or password if it asks, then approve this TV</source>
+        <target>Use your phone's camera, sign in with your OIDC account or password if it asks, then approve this TV</target>
+      </trans-unit>
+      <trans-unit id="172">
+        <source>Use your phone's camera, sign in with {0} if it asks, then approve this TV</source>
+        <target>Use your phone's camera, sign in with {0} if it asks, then approve this TV</target>
+      </trans-unit>
+      <trans-unit id="173">
+        <source>This connection is not encrypted.</source>
+        <target>This connection is not encrypted.</target>
+      </trans-unit>
+      <trans-unit id="174">
+        <source>Sign in again to remove the PIN, {0}</source>
+        <target>Sign in again to remove the PIN, {0}</target>
+      </trans-unit>
+      <trans-unit id="175">
+        <source>Sign in again, {0}</source>
+        <target>Sign in again, {0}</target>
+      </trans-unit>
+      <trans-unit id="176">
+        <source>Sign in to {0}</source>
+        <target>Sign in to {0}</target>
+      </trans-unit>
+      <trans-unit id="177">
+        <source>Sign in with a password</source>
+        <target>Sign in with a password</target>
+      </trans-unit>
+      <trans-unit id="178">
+        <source>Use a code instead</source>
+        <target>Use a code instead</target>
+      </trans-unit>
+      <trans-unit id="179">
+        <source>Quick Connect is switched off on this server, so sign in with your name and password.</source>
+        <target>Quick Connect is switched off on this server, so sign in with your name and password.</target>
+      </trans-unit>
+      <trans-unit id="180">
+        <source>The number is {0}. Press the star button to sign in with a password.</source>
+        <target>The number is {0}. Press the star button to sign in with a password.</target>
+      </trans-unit>
+      <trans-unit id="181">
+        <source>Your name on the server</source>
+        <target>Your name on the server</target>
+      </trans-unit>
+      <trans-unit id="182">
+        <source>Next</source>
+        <target>Next</target>
+      </trans-unit>
+      <trans-unit id="183">
+        <source>For {0}. Leave it empty if you don't have one.</source>
+        <target>For {0}. Leave it empty if you don't have one.</target>
+      </trans-unit>
+      <trans-unit id="184">
+        <source>Your password</source>
+        <target>Your password</target>
+      </trans-unit>
+      <trans-unit id="185">
+        <source>Sign in</source>
+        <target>Sign in</target>
+      </trans-unit>
+      <trans-unit id="186">
+        <source>Couldn't sign in</source>
+        <target>Couldn't sign in</target>
+      </trans-unit>
+      <trans-unit id="187">
+        <source>{0} people are signed in on this Roku already, and that's all it has room for. Remove one of them first.</source>
+        <target>{0} people are signed in on this Roku already, and that's all it has room for. Remove one of them first.</target>
+      </trans-unit>
+      <trans-unit id="188">
+        <source>Child lock stays on, because this account has no password. Give it one on your server, then try again.</source>
+        <target>Child lock stays on, because this account has no password. Give it one on your server, then try again.</target>
+      </trans-unit>
+      <trans-unit id="189">
+        <source>The server refused this account. It may be locked or switched off, so ask whoever looks after the server.</source>
+        <target>The server refused this account. It may be locked or switched off, so ask whoever looks after the server.</target>
+      </trans-unit>
+      <trans-unit id="190">
+        <source>That didn't work. This server signs in with {0}: scan the code instead.</source>
+        <target>That didn't work. This server signs in with {0}: scan the code instead.</target>
+      </trans-unit>
+      <trans-unit id="191">
+        <source>That name and password don't match. Check both and try again.</source>
+        <target>That name and password don't match. Check both and try again.</target>
+      </trans-unit>
+      <trans-unit id="192">
+        <source>Nothing to watch yet</source>
+        <target>Nothing to watch yet</target>
+      </trans-unit>
+      <trans-unit id="193">
+        <source>This account can't see any libraries. Ask whoever looks after the server.</source>
+        <target>This account can't see any libraries. Ask whoever looks after the server.</target>
+      </trans-unit>
+      <trans-unit id="194">
+        <source>This row didn't load.</source>
+        <target>This row didn't load.</target>
+      </trans-unit>
+      <trans-unit id="195">
+        <source>Start something, and it will wait for you here.</source>
+        <target>Start something, and it will wait for you here.</target>
+      </trans-unit>
+      <trans-unit id="196">
+        <source>Suggested movies</source>
+        <target>Suggested movies</target>
+      </trans-unit>
+      <trans-unit id="197">
+        <source>Suggested shows</source>
+        <target>Suggested shows</target>
+      </trans-unit>
+      <trans-unit id="198">
+        <source>In this collection</source>
+        <target>In this collection</target>
+      </trans-unit>
+      <trans-unit id="199">
+        <source>Movies</source>
+        <target>Movies</target>
+      </trans-unit>
+      <trans-unit id="200">
+        <source>Shows</source>
+        <target>Shows</target>
+      </trans-unit>
+      <trans-unit id="201">
+        <source>Episodes</source>
+        <target>Episodes</target>
+      </trans-unit>
+      <trans-unit id="202">
+        <source>Cast</source>
+        <target>Cast</target>
+      </trans-unit>
+      <trans-unit id="203">
+        <source>More Like This</source>
+        <target>More Like This</target>
+      </trans-unit>
+      <trans-unit id="204">
+        <source>No episodes in this season yet.</source>
+        <target>No episodes in this season yet.</target>
+      </trans-unit>
+      <trans-unit id="205">
+        <source>Got it</source>
+        <target>Got it</target>
+      </trans-unit>
+      <trans-unit id="206">
+        <source>Welcome, {0}</source>
+        <target>Welcome, {0}</target>
+      </trans-unit>
+      <trans-unit id="207">
+        <source>There's help and more about the app at {0}</source>
+        <target>There's help and more about the app at {0}</target>
+      </trans-unit>
+      <trans-unit id="208">
+        <source>This didn't open. The server may be busy, or the title may not be there any more.</source>
+        <target>This didn't open. The server may be busy, or the title may not be there any more.</target>
+      </trans-unit>
+      <trans-unit id="209">
+        <source>Read more</source>
+        <target>Read more</target>
+      </trans-unit>
+      <trans-unit id="210">
+        <source>Show less</source>
+        <target>Show less</target>
+      </trans-unit>
+      <trans-unit id="211">
+        <source>Movie Collections</source>
+        <target>Movie Collections</target>
+      </trans-unit>
+      <trans-unit id="212">
+        <source>Binge Worthy</source>
+        <target>Binge Worthy</target>
+      </trans-unit>
+      <trans-unit id="213">
+        <source>Classics</source>
+        <target>Classics</target>
+      </trans-unit>
+      <trans-unit id="214">
+        <source>1 show</source>
+        <target>1 show</target>
+      </trans-unit>
+      <trans-unit id="215">
+        <source>{0} shows</source>
+        <target>{0} shows</target>
+      </trans-unit>
+      <trans-unit id="216">
+        <source>Recently Added</source>
+        <target>Recently Added</target>
+      </trans-unit>
+      <trans-unit id="217">
+        <source>A–Z</source>
+        <target>A–Z</target>
+      </trans-unit>
+      <trans-unit id="218">
+        <source>Top Rated</source>
+        <target>Top Rated</target>
+      </trans-unit>
+      <trans-unit id="219">
+        <source>Collections</source>
+        <target>Collections</target>
+      </trans-unit>
+      <trans-unit id="220">
+        <source>People</source>
+        <target>People</target>
+      </trans-unit>
+      <trans-unit id="221">
+        <source>{0} left</source>
+        <target>{0} left</target>
+      </trans-unit>
+      <trans-unit id="222">
+        <source>{0}m</source>
+        <target>{0}m</target>
+      </trans-unit>
+      <trans-unit id="223">
+        <source>{0}h {1}m</source>
+        <target>{0}h {1}m</target>
+      </trans-unit>
+      <trans-unit id="224">
+        <source>1 season</source>
+        <target>1 season</target>
+      </trans-unit>
+      <trans-unit id="225">
+        <source>{0} seasons</source>
+        <target>{0} seasons</target>
+      </trans-unit>
+      <trans-unit id="226">
+        <source>{0} of 5 stars</source>
+        <target>{0} of 5 stars</target>
+      </trans-unit>
+      <trans-unit id="227">
+        <source>View All</source>
+        <target>View All</target>
+      </trans-unit>
+      <trans-unit id="228">
+        <source>1 title</source>
+        <target>1 title</target>
+      </trans-unit>
+      <trans-unit id="229">
+        <source>{0} titles</source>
+        <target>{0} titles</target>
+      </trans-unit>
+      <trans-unit id="230">
+        <source>English</source>
+        <target>English</target>
+      </trans-unit>
+      <trans-unit id="231">
+        <source>Arabic</source>
+        <target>Arabic</target>
+      </trans-unit>
+      <trans-unit id="232">
+        <source>Chinese</source>
+        <target>Chinese</target>
+      </trans-unit>
+      <trans-unit id="233">
+        <source>Czech</source>
+        <target>Czech</target>
+      </trans-unit>
+      <trans-unit id="234">
+        <source>Danish</source>
+        <target>Danish</target>
+      </trans-unit>
+      <trans-unit id="235">
+        <source>Dutch</source>
+        <target>Dutch</target>
+      </trans-unit>
+      <trans-unit id="236">
+        <source>Finnish</source>
+        <target>Finnish</target>
+      </trans-unit>
+      <trans-unit id="237">
+        <source>French</source>
+        <target>French</target>
+      </trans-unit>
+      <trans-unit id="238">
+        <source>German</source>
+        <target>German</target>
+      </trans-unit>
+      <trans-unit id="239">
+        <source>Greek</source>
+        <target>Greek</target>
+      </trans-unit>
+      <trans-unit id="240">
+        <source>Hebrew</source>
+        <target>Hebrew</target>
+      </trans-unit>
+      <trans-unit id="241">
+        <source>Hindi</source>
+        <target>Hindi</target>
+      </trans-unit>
+      <trans-unit id="242">
+        <source>Hungarian</source>
+        <target>Hungarian</target>
+      </trans-unit>
+      <trans-unit id="243">
+        <source>Indonesian</source>
+        <target>Indonesian</target>
+      </trans-unit>
+      <trans-unit id="244">
+        <source>Italian</source>
+        <target>Italian</target>
+      </trans-unit>
+      <trans-unit id="245">
+        <source>Japanese</source>
+        <target>Japanese</target>
+      </trans-unit>
+      <trans-unit id="246">
+        <source>Korean</source>
+        <target>Korean</target>
+      </trans-unit>
+      <trans-unit id="247">
+        <source>Norwegian</source>
+        <target>Norwegian</target>
+      </trans-unit>
+      <trans-unit id="248">
+        <source>Persian</source>
+        <target>Persian</target>
+      </trans-unit>
+      <trans-unit id="249">
+        <source>Polish</source>
+        <target>Polish</target>
+      </trans-unit>
+      <trans-unit id="250">
+        <source>Portuguese</source>
+        <target>Portuguese</target>
+      </trans-unit>
+      <trans-unit id="251">
+        <source>Romanian</source>
+        <target>Romanian</target>
+      </trans-unit>
+      <trans-unit id="252">
+        <source>Russian</source>
+        <target>Russian</target>
+      </trans-unit>
+      <trans-unit id="253">
+        <source>Spanish</source>
+        <target>Spanish</target>
+      </trans-unit>
+      <trans-unit id="254">
+        <source>Swedish</source>
+        <target>Swedish</target>
+      </trans-unit>
+      <trans-unit id="255">
+        <source>Tamil</source>
+        <target>Tamil</target>
+      </trans-unit>
+      <trans-unit id="256">
+        <source>Telugu</source>
+        <target>Telugu</target>
+      </trans-unit>
+      <trans-unit id="257">
+        <source>Thai</source>
+        <target>Thai</target>
+      </trans-unit>
+      <trans-unit id="258">
+        <source>Turkish</source>
+        <target>Turkish</target>
+      </trans-unit>
+      <trans-unit id="259">
+        <source>Ukrainian</source>
+        <target>Ukrainian</target>
+      </trans-unit>
+      <trans-unit id="260">
+        <source>Urdu</source>
+        <target>Urdu</target>
+      </trans-unit>
+      <trans-unit id="261">
+        <source>Vietnamese</source>
+        <target>Vietnamese</target>
+      </trans-unit>
+      <trans-unit id="262">
+        <source>Skip intro</source>
+        <target>Skip intro</target>
+      </trans-unit>
+      <trans-unit id="263">
+        <source>Skip recap</source>
+        <target>Skip recap</target>
+      </trans-unit>
+      <trans-unit id="264">
+        <source>Only other languages</source>
+        <target>Only other languages</target>
+      </trans-unit>
+      <trans-unit id="265">
+        <source>With sounds described</source>
+        <target>With sounds described</target>
+      </trans-unit>
+      <trans-unit id="266">
+        <source>Unknown language</source>
+        <target>Unknown language</target>
+      </trans-unit>
+      <trans-unit id="267">
+        <source>Mono</source>
+        <target>Mono</target>
+      </trans-unit>
+      <trans-unit id="268">
+        <source>Stereo</source>
+        <target>Stereo</target>
+      </trans-unit>
+      <trans-unit id="269">
+        <source>Try these if the words come too early or too late</source>
+        <target>Try these if the words come too early or too late</target>
+      </trans-unit>
+      <trans-unit id="270">
+        <source>Inside the film</source>
+        <target>Inside the film</target>
+      </trans-unit>
+      <trans-unit id="271">
+        <source>From a separate file</source>
+        <target>From a separate file</target>
+      </trans-unit>
+      <trans-unit id="272">
+        <source>Drawn by the server, so it takes longer to start</source>
+        <target>Drawn by the server, so it takes longer to start</target>
+      </trans-unit>
+      <trans-unit id="273">
+        <source>Same as on the website</source>
+        <target>Same as on the website</target>
+      </trans-unit>
+      <trans-unit id="274">
+        <source>Your Jellyfin account's own setting</source>
+        <target>Your Jellyfin account's own setting</target>
+      </trans-unit>
+      <trans-unit id="275">
+        <source>Original language</source>
+        <target>Original language</target>
+      </trans-unit>
+      <trans-unit id="276">
+        <source>Japanese for a film from Japan, for example</source>
+        <target>Japanese for a film from Japan, for example</target>
+      </trans-unit>
+      <trans-unit id="277">
+        <source>As on the website</source>
+        <target>As on the website</target>
+      </trans-unit>
+      <trans-unit id="278">
+        <source>Text not supported</source>
+        <target>Text not supported</target>
+      </trans-unit>
+      <trans-unit id="279">
+        <source>Find search and your account</source>
+        <target>Find search and your account</target>
+      </trans-unit>
+      <trans-unit id="280">
+        <source>Press the star button on your home screen to search, then again for your account and settings.</source>
+        <target>Press the star button on your home screen to search, then again for your account and settings.</target>
+      </trans-unit>
+      <trans-unit id="281">
+        <source>Choose what's on your home screen</source>
+        <target>Choose what's on your home screen</target>
+      </trans-unit>
+      <trans-unit id="282">
+        <source>It starts with your libraries, your collections and some networks. To pick the ones you want to see, go to your account and settings, and look under Home screen.</source>
+        <target>It starts with your libraries, your collections and some networks. To pick the ones you want to see, go to your account and settings, and look under Home screen.</target>
+      </trans-unit>
+      <trans-unit id="283">
+        <source>Mark something as watched</source>
+        <target>Mark something as watched</target>
+      </trans-unit>
+      <trans-unit id="284">
+        <source>Hold OK on a film, a show or an episode. Hold it again to take the mark off.</source>
+        <target>Hold OK on a film, a show or an episode. Hold it again to take the mark off.</target>
+      </trans-unit>
+      <trans-unit id="285">
+        <source>If children use this Roku</source>
+        <target>If children use this Roku</target>
+      </trans-unit>
+      <trans-unit id="286">
+        <source>Turn on child lock in their profile's settings, and put a PIN on each of the other profiles. If you forget a PIN, press the star button when you're asked for it, then sign in again.</source>
+        <target>Turn on child lock in their profile's settings, and put a PIN on each of the other profiles. If you forget a PIN, press the star button when you're asked for it, then sign in again.</target>
+      </trans-unit>
+      <trans-unit id="287">
+        <source>If there's no sound, or you can't hear the voices</source>
+        <target>If there's no sound, or you can't hear the voices</target>
+      </trans-unit>
+      <trans-unit id="288">
+        <source>Turn on Legacy audio. It's in your account and settings, under Playback.</source>
+        <target>Turn on Legacy audio. It's in your account and settings, under Playback.</target>
+      </trans-unit>
+      <trans-unit id="289">
+        <source>Resume</source>
+        <target>Resume</target>
+      </trans-unit>
+      <trans-unit id="290">
+        <source>Mark watched</source>
+        <target>Mark watched</target>
+      </trans-unit>
+      <trans-unit id="291">
+        <source>{0} watched</source>
+        <target>{0} watched</target>
+      </trans-unit>
+      <trans-unit id="292">
+        <source>Mark {0} watched</source>
+        <target>Mark {0} watched</target>
+      </trans-unit>
+      <trans-unit id="293">
+        <source>Go to show</source>
+        <target>Go to show</target>
+      </trans-unit>
+      <trans-unit id="294">
+        <source>Resume {0}</source>
+        <target>Resume {0}</target>
+      </trans-unit>
+      <trans-unit id="295">
+        <source>Play {0}</source>
+        <target>Play {0}</target>
+      </trans-unit>
+      <trans-unit id="296">
+        <source>Collection</source>
+        <target>Collection</target>
+      </trans-unit>
+      <trans-unit id="297">
+        <source>Born {0}</source>
+        <target>Born {0}</target>
+      </trans-unit>
+      <trans-unit id="298">
+        <source>Present</source>
+        <target>Present</target>
+      </trans-unit>
+      <trans-unit id="299">
+        <source>Starring</source>
+        <target>Starring</target>
+      </trans-unit>
+      <trans-unit id="300">
+        <source>Created by</source>
+        <target>Created by</target>
+      </trans-unit>
+      <trans-unit id="301">
+        <source>Directed by</source>
+        <target>Directed by</target>
+      </trans-unit>
+      <trans-unit id="302">
+        <source>Episode {0}</source>
+        <target>Episode {0}</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

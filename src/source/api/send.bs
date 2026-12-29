@@ -1,0 +1,164 @@
+import "pkg:/source/api/address.bs"
+import "pkg:/source/api/authorization.bs"
+import "pkg:/source/isValid.bs"
+
+' The only file that makes network requests. Everything here blocks, so only a Task may use it.
+namespace api
+
+    const GIVE_UP_CHECK_MS = 250
+    const SAVE_FILE_MS = 10000
+    const FIRST_BYTES_MS = 4000
+    const MOST_FIRST_BYTES = 262144
+
+    ' A connection says which server a token belongs to: { server, deviceId, token }
+    function getJson(connection as object, path as string) as object
+        return api.sendAll([{ method: "GET", url: connection.server + path, connection: connection }], 15)[0]
+    end function
+
+    function postJson(connection as object, path as string, body = invalid as dynamic) as object
+        return api.sendAll([{ method: "POST", url: connection.server + path, connection: connection, body: body }], 15)[0]
+    end function
+
+    function deleteJson(connection as object, path as string) as object
+        return api.sendAll([{ method: "DELETE", url: connection.server + path, connection: connection }], 15)[0]
+    end function
+
+    ' Keeps a picture that only comes with the token in it, which a Poster can't ask for. It stops waiting as soon as hasGivenUp says that
+    ' nobody wants it any more. False when the file isn't all there
+    function saveFile(connection as object, path as string, file as string, hasGivenUp as function) as boolean
+        port = createObject("roMessagePort")
+        url = connection.server + path
+        transfer = createObject("roUrlTransfer")
+        transfer.setMessagePort(port)
+        transfer.setCertificatesFile("common:/certs/ca-bundle.crt")
+        transfer.setUrl(url)
+        transfer.addHeader("Authorization", authorizationFor(url, connection))
+        transfer.asyncGetToFile(file)
+        timer = createObject("roTimespan")
+        message = invalid
+        while not isValid(message) and timer.totalMilliseconds() < api.SAVE_FILE_MS and not hasGivenUp()
+            message = wait(api.GIVE_UP_CHECK_MS, port)
+        end while
+        transfer.asyncCancel()
+        return type(message) = "roUrlEvent" and message.getResponseCode() = 200
+    end function
+
+    ' The first bytes of a big file, or invalid when it takes too long to tell. Empty when the server hasn't got it
+    function firstBytes(connection as object, url as string, count as integer) as dynamic
+        files = createObject("roFileSystem")
+        file = "tmp:/first-bytes"
+        files.delete(file)
+        port = createObject("roMessagePort")
+        transfer = createObject("roUrlTransfer")
+        transfer.setMessagePort(port)
+        transfer.setCertificatesFile("common:/certs/ca-bundle.crt")
+        transfer.setUrl(url)
+        transfer.addHeader("Authorization", authorizationFor(url, connection))
+        transfer.addHeader("Range", `bytes=0-${count - 1}`)
+        transfer.asyncGetToFile(file)
+        timer = createObject("roTimespan")
+        message = invalid
+        ' Something on the way can ignore what was asked for and send the whole film
+        while not isValid(message) and timer.totalMilliseconds() < api.FIRST_BYTES_MS and (files.stat(file)?.size ?? 0) < api.MOST_FIRST_BYTES
+            message = wait(100, port)
+        end while
+        transfer.asyncCancel()
+
+        bytes = createObject("roByteArray")
+        if files.exists(file) then bytes.readFile(file, 0, count)
+        files.delete(file)
+        if bytes.count() > 0 then return bytes
+        if isValid(message) and message.getResponseCode() > 0 then return bytes
+        return invalid
+    end function
+
+    ' Sends every request at once and gives back the answers in the same order. With hasGivenUp, it stops waiting as soon as that
+    ' says nobody wants them any more. With isEnough, it stops as soon as that says the answers so far will do. isEnough gets the answers
+    ' and the requests, and an answer that hasn't come has status 0
+    function sendAll(requests as object, seconds as integer, hasGivenUp = invalid as dynamic, isEnough = invalid as dynamic) as object
+        port = createObject("roMessagePort")
+        answers = []
+        transfers = []
+        places = {}
+        for each request in requests
+            transfer = start(request, port)
+            places[transfer.getIdentity().toStr()] = answers.count()
+            transfers.push(transfer)
+            answers.push({ status: 0, json: invalid, redirects: [] })
+        end for
+
+        timer = createObject("roTimespan")
+        waitingFor = requests.count()
+        timeLeft = seconds * 1000
+        while waitingFor > 0 and timeLeft > 0
+            slice = timeLeft
+            if isValid(hasGivenUp) and slice > api.GIVE_UP_CHECK_MS then slice = api.GIVE_UP_CHECK_MS
+            message = wait(slice, port)
+            if type(message) = "roUrlEvent"
+                answers[places[message.getSourceIdentity().toStr()]] = readAnswer(message)
+                waitingFor--
+                if isValid(isEnough) and isEnough(answers, requests) then exit while
+            end if
+            timeLeft = seconds * 1000 - timer.totalMilliseconds()
+            if not isValid(message) and isValid(hasGivenUp) and hasGivenUp() then timeLeft = 0
+        end while
+
+        for each transfer in transfers
+            transfer.asyncCancel()
+        end for
+        return answers
+    end function
+
+    function start(request as object, port as object) as object
+        transfer = createObject("roUrlTransfer")
+        transfer.setMessagePort(port)
+        transfer.setCertificatesFile("common:/certs/ca-bundle.crt")
+        transfer.setUrl(request.url)
+        transfer.retainBodyOnError(true)
+        transfer.enableEncodings(true)
+        header = request.authorization
+        if not isText(header) then header = authorizationFor(request.url, request.connection)
+        transfer.addHeader("Authorization", header)
+
+        if request.method = "GET"
+            transfer.asyncGetToString()
+        else if request.method = "DELETE"
+            transfer.setRequest("DELETE")
+            transfer.asyncGetToString()
+        else if isValid(request.body)
+            transfer.addHeader("Content-Type", "application/json")
+            transfer.asyncPostFromString(formatJson(request.body))
+        else
+            transfer.asyncPostFromString("")
+        end if
+        return transfer
+    end function
+
+    function authorizationFor(url as string, connection as object) as string
+        token = ""
+        if address.isOnServer(url, connection.server) then token = connection.token
+        app = createObject("roAppInfo")
+        details = { name: app.getTitle(), version: app.getVersion(), device: createObject("roDeviceInfo").getFriendlyName() }
+        return api.authorization(details, connection.deviceId, token)
+    end function
+
+    function readAnswer(message as object) as object
+        redirects = []
+        for each header in message.getResponseHeadersArray()
+            if isValid(header.Location) then redirects.push(header.Location)
+        end for
+        return { status: message.getResponseCode(), json: readJson(message.getString()), redirects: redirects }
+    end function
+
+    ' Gives an object, or invalid if the answer isn't one. ParseJson would also accept a lone word or
+    ' number, and writes an error to the console for an empty answer. A bare list becomes { Items },
+    ' like Jellyfin's other lists
+    function readJson(text as string) as dynamic
+        ' Some editors save a file with a mark in front (U+FEFF), and somebody can have written jellynow.json in one of them
+        if left(text, 1) = chr(65279) then text = mid(text, 2)
+        if left(text, 1) = "[" then return { "Items": parseJson(text, "i") }
+        if left(text, 1) <> "{" then return invalid
+        return parseJson(text, "i")
+    end function
+
+end namespace

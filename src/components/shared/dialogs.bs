@@ -1,0 +1,10 @@
+namespace dialogs
+
+    ' A notice over the page. Closing it gives the focus back to the page
+    sub say(title as string, words as string)
+        popUp = createObject("roSGNode", "PopUp")
+        popUp.notice = { title: title, words: words }
+        m.top.getScene()@.showPopUp(popUp)
+    end sub
+
+end namespace

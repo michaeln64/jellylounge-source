@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A keyboard on the page itself, with a button under it for when somebody's done. Roku asks apps to use its own
+     keyboards for signing in, as those take speech and the phone app. -->
+<component name="TypingPanel" extends="Group">
+  <script type="text/brighterscript" uri="TypingPanel.bs" />
+  <interface>
+    <!-- { kind, text, button }. The kind is "address", "name" or "password" -->
+    <field id="question" type="assocarray" alwaysNotify="true" onChange="onQuestionChange" />
+    <!-- What was typed, once the button is pressed. A password is emptied right after, which notifies once more -->
+    <field id="typed" type="string" alwaysNotify="true" />
+    <!-- Ignores the button while an answer is on its way -->
+    <field id="isPaused" type="boolean" alias="buttons.isPaused" />
+    <!-- Gives it a key that was pressed elsewhere on the page. True if it was for typing -->
+    <function name="takeKey" />
+  </interface>
+  <children>
+    <ButtonRow id="buttons" />
+    <Timer id="settle" duration="0.3" />
+  </children>
+</component>

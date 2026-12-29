@@ -1,0 +1,51 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+' The font's own star is small and sits high, so it's a picture as tall as the first letter
+const STAR_SIZE = 26
+const STAR_DOWN = 9
+const GAP = 10
+const REPLAY_SIZE = 30
+const REPLAY_TOP = 48
+
+sub draw()
+    drawStar()
+    drawReplay()
+end sub
+
+sub drawStar()
+    look = theme.builtIn()
+    label = m.top.findNode("label")
+    theme.styleText(label, look.textSizes.heading, look.colors.hintText, Weight.SEMI_BOLD)
+    theme.write(label, m.top.words)
+    left = 1920 - look.margins.side - STAR_SIZE
+    label.translation = [left - GAP - label.boundingRect().width, look.margins.top]
+    m.top.findNode("star").update({
+        width: STAR_SIZE,
+        height: STAR_SIZE,
+        blendColor: look.colors.hintText,
+        translation: [left, look.margins.top + STAR_DOWN],
+        visible: m.top.words <> ""
+    })
+end sub
+
+' Smaller, as it's only a short cut. By itself it takes the star's place
+sub drawReplay()
+    look = theme.builtIn()
+    label = m.top.findNode("replayLabel")
+    theme.styleText(label, look.textSizes.label, look.colors.hintText)
+    theme.write(label, m.top.replayWords)
+    ' Its middle is under the star's
+    left = 1920 - look.margins.side - (STAR_SIZE + REPLAY_SIZE) / 2
+    top = look.margins.top
+    if m.top.words <> "" then top += REPLAY_TOP
+    words = label.boundingRect()
+    label.translation = [1920 - look.margins.side - STAR_SIZE - GAP - words.width, top]
+    m.top.findNode("replay").update({
+        width: REPLAY_SIZE,
+        height: REPLAY_SIZE,
+        blendColor: look.colors.hintText,
+        translation: [left, top + (words.height - REPLAY_SIZE) / 2],
+        visible: m.top.replayWords <> ""
+    })
+end sub

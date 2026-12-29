@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everybody who's signed in on this Roku. The words and buttons of a TextScreen show instead when somebody's server
+     doesn't answer, and somebody with a PIN is asked for it here. -->
+<component name="ProfilesScreen" extends="TextScreen">
+  <script type="text/brighterscript" uri="ProfilesScreen.bs" />
+  <interface>
+    <field id="arePicturesIn" type="boolean" alias="people.arePicturesIn" />
+  </interface>
+  <children>
+    <Group id="peoplePage" visible="false">
+      <Label id="question" width="1920" horizAlign="center" translation="[0, 316]" />
+      <ButtonRow id="people" kind="ProfileButton" />
+    </Group>
+    <PinPanel id="pinPanel" visible="false" />
+    <StarHint id="starHint" visible="false" />
+  </children>
+</component>

@@ -1,0 +1,108 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const WIDTH = 1100
+const INSET = 56
+' As much as fits on the screen between the name and the button. The arrows go through the rest
+const MOST_LINES = 13
+' How many lines one press of up or down moves the story
+const LINES_AT_ONCE = 8
+const BUTTON_HEIGHT = 72
+' Roku draws the focus this much further to the left
+const FOCUS_EXTRA = 28
+
+sub init()
+    look = theme.builtIn()
+    for each id in ["panel", "tint", "glow", "name", "when", "window", "story", "track", "place", "buttons", "appear", "scroll", "scrollStory", "scrollPlace"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.tint.blendColor = `${look.colors.dialog}f7`
+    theme.styleText(m.name, look.textSizes.heading, look.colors.text, Weight.SEMI_BOLD)
+    theme.styleText(m.when, look.textSizes.label, look.colors.secondaryText)
+    theme.styleText(m.story, look.textSizes.body, look.colors.softText)
+    m.inner = WIDTH - INSET * 2
+    m.name.update({ width: m.inner, translation: [INSET, INSET] })
+    m.when.width = m.inner
+    m.story.width = m.inner - 40
+    m.track.color = look.colors.glass
+    m.place.color = look.colors.accent
+    m.buttons.itemSize = [320, BUTTON_HEIGHT]
+    m.buttons.buttons = [{ id: "close", title: tr("Close") }]
+    m.audioGuide = createObject("roAudioGuide")
+    m.read = 0
+    m.furthest = 0
+
+    m.buttons.observeField("pressed", "close")
+    m.top.observeField("focusedChild", "onFocusChange")
+end sub
+
+sub onEpisodeChange()
+    episode = m.top.episode
+    theme.write(m.name, episode.title)
+    theme.write(m.when, episode.caption)
+    line = lineHeight()
+    m.byLines = line * LINES_AT_ONCE
+    theme.write(m.story, episode.overview)
+
+    top = INSET + m.name.boundingRect().height + 12
+    m.when.translation = [INSET, top]
+    if episode.caption <> "" then top += m.when.boundingRect().height
+    top += 24
+    whole = m.story.boundingRect().height
+    shown = whole
+    if shown > line * MOST_LINES then shown = line * MOST_LINES
+    m.furthest = whole - shown
+    m.window.translation = [INSET, top]
+    m.window.clippingRect = [0, 0, m.inner, shown]
+
+    isLong = m.furthest > 0
+    m.placeTop = top
+    m.placeRoom = shown - shown * shown / whole
+    m.track.update({ visible: isLong, height: shown, translation: [WIDTH - INSET, top] })
+    m.place.update({ visible: isLong, height: shown * shown / whole, translation: [WIDTH - INSET, top] })
+    top += shown + 36
+    m.buttons.translation = [INSET + FOCUS_EXTRA, top]
+    height = top + BUTTON_HEIGHT + INSET
+    for each picture in [m.tint, m.glow]
+        picture.update({ width: WIDTH, height: height })
+    end for
+    m.panel.translation = [(1920 - WIDTH) / 2, (1080 - height) / 2]
+    m.appear.control = "start"
+    m.audioGuide.say(`${episode.title}. ${episode.caption}. ${episode.overview}`, true, true)
+end sub
+
+' With the space under it, so that no line is ever cut in half
+function lineHeight() as float
+    m.story.text = "A"
+    one = m.story.boundingRect().height
+    m.story.text = `A${chr(10)}A`
+    return m.story.boundingRect().height - one
+end function
+
+sub onFocusChange()
+    if m.top.hasFocus() then m.buttons.setFocus(true)
+end sub
+
+sub close()
+    m.top.isClosed = true
+end sub
+
+sub readOn(by as float)
+    target = m.read + by
+    if target > m.furthest then target = m.furthest
+    if target < 0 then target = 0
+    if target = m.read then return
+    m.read = target
+    m.scrollStory.keyValue = [m.story.translation, [0, -target]]
+    m.scrollPlace.keyValue = [m.place.translation, [WIDTH - INSET, m.placeTop + m.placeRoom * target / m.furthest]]
+    m.scroll.control = "start"
+end sub
+
+' The page underneath has its own use for the other keys
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return true
+    if key = "back" or key = "options" then close()
+    if key = "down" then readOn(m.byLines)
+    if key = "up" then readOn(-m.byLines)
+    return true
+end function

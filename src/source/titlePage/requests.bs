@@ -1,0 +1,68 @@
+import "pkg:/source/api/items.bs"
+
+' What a title's page asks the server for.
+namespace titlePage
+
+    const ROW_SIZE = 24
+    ' Tens of thousands in one collection would fill a Roku's memory
+    const MOST_INSIDE = 2000
+
+    function itemPath(id as string, userId as string) as string
+        return api.withQuery(`/Items/${id}`, { userId: userId })
+    end function
+
+    ' Jellyfin 12.4 keeps telling the old story about an episode by itself after its whole season was marked as watched.
+    ' Its lists are right
+    function marksPath(id as string, userId as string) as string
+        return api.withQuery("/Items", { userId: userId, ids: id, enableImages: "false" })
+    end function
+
+    function nextEpisodePath(showId as string, userId as string) as string
+        return api.withQuery("/Shows/NextUp", { userId: userId, seriesId: showId, limit: 1, enableTotalRecordCount: "false" })
+    end function
+
+    function seasonsPath(showId as string, userId as string) as string
+        return api.withQuery(`/Shows/${showId}/Seasons`, { userId: userId, enableImages: "false" })
+    end function
+
+    ' Without isMissing, an account that displays missing episodes also gets the ones the server has no file for
+    function episodesPath(showId as string, seasonId as string, userId as string) as string
+        return api.withQuery(`/Shows/${showId}/Episodes`, { userId: userId, seasonId: seasonId, isMissing: "false", fields: "Overview", enableImageTypes: "Primary,Thumb,Backdrop", imageTypeLimit: 1 })
+    end function
+
+    function firstEpisodePath(showId as string, userId as string) as string
+        return api.withQuery(`/Shows/${showId}/Episodes`, { userId: userId, limit: 1, isMissing: "false", enableImages: "false" })
+    end function
+
+    function similarPath(id as string, userId as string) as string
+        return api.withQuery(`/Items/${id}/Similar`, { userId: userId, limit: titlePage.ROW_SIZE, enableImageTypes: "Primary", imageTypeLimit: 1 })
+    end function
+
+    function insidePath(collectionId as string, userId as string) as string
+        return titlePage.listPath(userId, {
+            parentId: collectionId,
+            sortBy: "ProductionYear,PremiereDate,SortName",
+            sortOrder: "Ascending",
+            enableTotalRecordCount: "true",
+            limit: titlePage.MOST_INSIDE
+        })
+    end function
+
+    function personPath(personId as string, userId as string, itemType as string) as string
+        return titlePage.listPath(userId, {
+            personIds: personId,
+            includeItemTypes: itemType,
+            recursive: "true",
+            sortBy: "PremiereDate,ProductionYear,SortName",
+            sortOrder: "Descending",
+            limit: titlePage.ROW_SIZE
+        })
+    end function
+
+    function listPath(userId as string, more as object) as string
+        query = { userId: userId, enableImageTypes: "Primary,Backdrop,Thumb", imageTypeLimit: 1, enableTotalRecordCount: "false" }
+        query.append(more)
+        return api.withQuery("/Items", query)
+    end function
+
+end namespace

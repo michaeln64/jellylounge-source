@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="PillButton" extends="RowButton">
+  <script type="text/brighterscript" uri="PillButton.bs" />
+  <children>
+    <Poster id="back" uri="pkg:/images/pill-72.9.png" height="72" />
+    <Poster id="edge" uri="pkg:/images/pill-edge-72.9.png" height="72" />
+    <Label id="label" height="72" vertAlign="center" translation="[32, 0]" />
+  </children>
+</component>

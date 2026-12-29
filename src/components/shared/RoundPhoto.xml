@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Somebody's photo in a circle, or their initials. A Roku too old for masks shows it square. -->
+<component name="RoundPhoto" extends="MaskGroup">
+  <script type="text/brighterscript" uri="RoundPhoto.bs" />
+  <interface>
+    <field id="size" type="float" onChange="onSizeChange" />
+    <field id="uri" type="string" alias="photo.uri" />
+    <field id="loadStatus" type="string" alias="photo.loadStatus" />
+    <!-- In place of uri, when there's more than one address to try -->
+    <field id="uris" type="stringarray" onChange="onUrisChange" />
+    <!-- Off while one of uris is on its way, and on again once it's there or none of them worked -->
+    <field id="isIn" type="boolean" value="true" />
+    <field id="person" type="string" onChange="onPersonChange" />
+  </interface>
+  <children>
+    <Poster id="plain" uri="pkg:/images/circle.png" />
+    <Label id="initials" horizAlign="center" vertAlign="center" />
+    <Poster id="photo" loadDisplayMode="limitSize" />
+  </children>
+</component>

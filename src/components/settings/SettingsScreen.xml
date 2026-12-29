@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Who's signed in and what they can change. The right side says more about the line that has the focus,
+     or asks for a PIN. -->
+<component name="SettingsScreen" extends="Screen">
+  <script type="text/brighterscript" uri="SettingsScreen.bs" />
+  <children>
+    <PageGlow />
+    <Group id="page">
+      <Label id="heading" />
+      <RoundPhoto id="photo" />
+      <Label id="name" />
+      <Label id="signedInTo" />
+      <Group id="list" />
+    </Group>
+    <AboutPanel id="about" />
+    <PinPanel id="pinPanel" visible="false" />
+    <TrackPanel id="choices" visible="false" />
+    <StarHint id="starHint" />
+    <Timer id="again" repeat="true" />
+    <Animation id="scroll" duration="0.4" easeFunction="outCubic">
+      <Vector2DFieldInterpolator id="scrollPage" key="[0, 1]" fieldToInterp="page.translation" />
+    </Animation>
+  </children>
+</component>

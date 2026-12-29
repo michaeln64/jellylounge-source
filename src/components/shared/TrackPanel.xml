@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sound or subtitles to choose from, on the right-hand side of the film or the settings. -->
+<component name="TrackPanel" extends="Group">
+  <script type="text/brighterscript" uri="TrackPanel.bs" />
+  <interface>
+    <!-- { title, lines: [{ index, title, note }], chosen } -->
+    <field id="tracks" type="assocarray" onChange="onTracksChange" />
+    <!-- The index of the one somebody pressed -->
+    <field id="chosen" type="integer" alwaysNotify="true" />
+  </interface>
+  <children>
+    <Rectangle id="back" />
+    <PageGlow id="glow" />
+    <Label id="heading" />
+    <MarkupList id="list"
+      itemComponentName="TrackLine"
+      itemSize="[600, 84]"
+      itemSpacing="[0, 10]"
+      numRows="9"
+      vertFocusAnimationStyle="floatingFocus"
+      drawFocusFeedback="false"
+      muteAudioGuide="true" />
+  </children>
+</component>

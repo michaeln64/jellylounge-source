@@ -1,0 +1,69 @@
+import "pkg:/source/api/items.bs"
+import "pkg:/source/api/send.bs"
+import "pkg:/source/api/signInProblem.bs"
+import "pkg:/source/home/choices.bs"
+import "pkg:/source/isValid.bs"
+
+sub loadHomeRows(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    plan = planHome(connectionOf(profile), profile)
+    if hasMovedOn(request) then return
+    if isValid(plan.problem)
+        m.top.homeRows = { visit: request.visit, problem: plan.problem }
+    else if not plan.areChoicesRead
+        ' The page saves every line it shows, so lines made without their choices would be written over them
+        m.top.homeRows = { visit: request.visit, problem: SignInProblem.UNREACHABLE }
+    else
+        m.top.homeRows = { visit: request.visit, lines: home.rowChoices(plan.everyRow, plan.choices) }
+    end if
+end sub
+
+sub loadNetworkChoices(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    connection = connectionOf(profile)
+    plan = planHome(connection, profile)
+    if hasMovedOn(request) then return
+    if isValid(plan.problem)
+        m.top.networkChoices = { visit: request.visit, problem: plan.problem }
+        return
+    end if
+    ' The page saves the networks it shows. Without their choices or the server's own list, those would be the built-in ones
+    if not plan.areChoicesRead or not plan.areSettingsRead
+        m.top.networkChoices = { visit: request.visit, problem: SignInProblem.UNREACHABLE }
+        return
+    end if
+
+    answer = getAll(connection, [home.studiosPath(profile.userId)])[0]
+    if hasMovedOn(request) then return
+    if answer.status <> 200
+        m.top.networkChoices = { visit: request.visit, problem: problemWithList(answer) }
+        return
+    end if
+    studios = home.studiosOf(api.readItems(answer))
+    m.top.networkChoices = {
+        visit: request.visit,
+        networks: home.networksWith(plan.options.networks, studios, true),
+        unused: home.networksWith(plan.options.networks, studios, false),
+        usual: plan.usualNetworks,
+        studios: studios
+    }
+end sub
+
+sub saveChoices(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    connection = connectionOf(profile)
+
+    path = home.choicesPath(profile.userId)
+    before = api.getJson(connection, path)
+    isSaved = false
+    ' Something between here and the server can answer 200 with a page of its own. Saving after that would wipe the
+    ' choices that aren't changing
+    if before.status = 200 and isValid(before.json)
+        isSaved = (api.postJson(connection, path, home.choicesToKeep(before.json, request.changes)).status = 204)
+    end if
+    if isSaved then m.top.changes++
+    m.top.savedChoices = { visit: request.visit, isSaved: isSaved }
+end sub

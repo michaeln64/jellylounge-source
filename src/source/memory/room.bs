@@ -1,0 +1,50 @@
+import "pkg:/source/isValid.bs"
+
+enum MemoryLevel
+    FINE = "fine"
+    LOW = "low"
+    CRITICAL = "critical"
+end enum
+
+' How much memory the app has left. Roku closes an app that runs out.
+namespace memory
+
+    ' Shares of what the app may use, in percent. Roku sends a message at 80, 85, 90 and 95
+    const LOW_PERCENT = 85
+    const CRITICAL_PERCENT = 95
+    ' KB. The whole Roku can be short of memory while the app itself isn't using much
+    const LOW_ROOM = 40960
+    const CRITICAL_ROOM = 15360
+
+    ' { monitor, limit, device }. Keep it, or the messages stop
+    function watch(port as object) as object
+        watching = { monitor: createObject("roAppMemoryMonitor"), limit: 0 }
+        if isValid(watching.monitor)
+            watching.limit = watching.monitor.getChannelMemoryLimit()?.maxForegroundMemory ?? 0
+            watching.monitor.setMessagePort(port)
+            if watching.monitor.enableMemoryWarningEvent(true) then return watching
+        end if
+        ' Roku OS before 15.2, and the oldest models
+        watching.device = createObject("roDeviceInfo")
+        watching.device.setMessagePort(port)
+        watching.device.enableLowGeneralMemoryEvent(true)
+        return watching
+    end function
+
+    ' The message says how it was when it was sent, and one from an older Roku only has a word for it
+    function levelNow(watching as object, message as object) as string
+        if not isValid(watching.monitor) then return memory.levelFor(0, 0, 0, message.generalMemoryLevel)
+        return memory.levelFor(watching.monitor.getMemoryLimitPercent(), watching.monitor.getChannelAvailableMemory(), watching.limit, message.generalMemoryLevel)
+    end function
+
+    ' room and limit are in KB, and 0 when they aren't known. word is Roku's own: "normal", "low" or "critical"
+    function levelFor(percent as integer, room as integer, limit as integer, word as dynamic) as string
+        lowRoom = memory.LOW_ROOM
+        ' On a small Roku that would be most of what there is
+        if limit > 0 and limit / 5 < lowRoom then lowRoom = limit / 5
+        if percent >= memory.CRITICAL_PERCENT or word = "critical" or (room > 0 and room < memory.CRITICAL_ROOM) then return MemoryLevel.CRITICAL
+        if percent >= memory.LOW_PERCENT or word = "low" or (room > 0 and room < lowRoom) then return MemoryLevel.LOW
+        return MemoryLevel.FINE
+    end function
+
+end namespace

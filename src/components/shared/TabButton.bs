@@ -1,0 +1,36 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+sub init()
+    m.look = theme.builtIn()
+    m.label = m.top.findNode("label")
+    m.line = m.top.findNode("line")
+    theme.styleText(m.label, m.look.textSizes.body, m.look.colors.secondaryText)
+end sub
+
+sub onButtonChange()
+    theme.write(m.label, m.top.button.title)
+    m.top.width = m.label.boundingRect().width
+    m.line.width = m.top.width
+    draw()
+end sub
+
+sub draw()
+    isLit = m.top.isFocused or m.top.isChosen
+    m.label.color = colorFor(isLit)
+    m.line.visible = isLit
+    m.line.color = m.label.color
+    if m.top.isFocused then m.line.color = m.look.colors.highlight
+end sub
+
+function colorFor(isLit as boolean) as string
+    colors = m.look.colors
+    if m.top.button?.isWatched = true
+        ' Grey even with the remote on it, so that marking it can be seen
+        if isLit then return colors.secondaryText
+        return colors.faintText
+    end if
+    if isLit then return colors.text
+    if m.top.button?.isWatched = false then return colors.softText
+    return colors.secondaryText
+end function

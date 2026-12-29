@@ -1,0 +1,265 @@
+import "pkg:/source/api/items.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/tiles.bs"
+
+enum RowKind
+    CONTINUE = "continue"
+    TITLES = "titles"
+    COLLECTIONS = "collections"
+    NETWORKS = "networks"
+end enum
+
+' Decides which rows the home screen has, in which order, and what to ask the server for each.
+namespace home
+
+    const FIELDS = "ChildCount,Genres"
+    const CONTINUE_ID = "continue"
+    ' Enough to get past a few evenings of the same show, or most shows that were just marked as watched. Jellyfin dates the
+    ' episodes of those that had no date as watched at that moment. A show with this many of them or more fills the list by
+    ' itself, and the next episodes of the others then come last in Continue Watching until enough other episodes are watched
+    const MOST_WATCHED_EPISODES = 200
+    ' Each collection is a row of its own, so a server with hundreds has to stop somewhere
+    const MAX_COLLECTIONS = 50
+    ' Few enough to load quickly, and to go back along to the box that opens everything in the row
+    const MOST_TILES = 10
+
+    ' A row is { id, kind, title, shape, paths, opens }. The answers to its paths fill it, and its first
+    ' tile opens a page with everything in it: { screen, details }. The one to continue with has neither. The row of networks
+    ' also has networks. The id stays the same between visits.
+    function planRows(options as object, userId as string, libraries as object, collections as object, today as integer) as object
+        films = home.librariesOf(libraries, "movies")
+        shows = home.librariesOf(libraries, "tvshows")
+
+        rows = [home.continueRow(options, userId, shows.count() > 0, today)]
+        rows.append(home.libraryRows(options, userId, films))
+        if films.count() > 0 and options.showMovieCollections
+            rows.push({ id: "movieCollections", kind: RowKind.COLLECTIONS, title: tr("Movie Collections"), shape: TileShape.SMALL_WIDE, paths: [home.collectionsPath(userId, home.tilesPerRow(options))], opens: home.listOf({ kind: "BoxSet", sort: "name" }) })
+        end if
+        if films.count() > 0 and shows.count() = 0 then rows.append(home.pickedFilmRows(options, userId, collections, today))
+
+        rows.append(home.libraryRows(options, userId, shows))
+        if shows.count() > 0
+            if options.showNetworks and options.networks.count() > 0 then rows.push(home.networksRow(options, userId))
+            if options.showBingeRow and not options.collectionRows then rows.push(home.bingeRow(options, userId))
+            rows.append(home.pickedFilmRows(options, userId, collections, today))
+        end if
+
+        if options.showMusicRow then rows.append(home.libraryRows(options, userId, home.librariesOf(libraries, "music")))
+        return rows
+    end function
+
+    function librariesOf(libraries as object, collectionType as string) as object
+        found = []
+        for each library in libraries
+            if isText(library.CollectionType) and library.CollectionType = collectionType then found.push(library)
+        end for
+        return found
+    end function
+
+    ' What somebody is part-way through, and with a shows library the episodes they've finished and the next one of each show.
+    ' The finished ones only say which show was watched last
+    function continueRow(options as object, userId as string, hasShows as boolean, today as integer) as object
+        paths = [
+            home.partWatchedPath(options, userId, "Episode"),
+            home.partWatchedPath(options, userId, "Movie")
+        ]
+        if hasShows
+            query = home.titles(options, userId, { enableResumable: "false", enableRewatching: "false" })
+            if options.nextUpDays > 0 then query.nextUpDateCutoff = home.daysBefore(today, options.nextUpDays)
+            paths.push(home.finishedEpisodesPath(userId))
+            paths.push(api.withQuery("/Shows/NextUp", query))
+        end if
+        return { id: home.CONTINUE_ID, kind: RowKind.CONTINUE, title: tr("Continue Watching"), shape: TileShape.WIDE, paths: paths }
+    end function
+
+    ' Without fields or pictures, because none of these is drawn and there can be many
+    function finishedEpisodesPath(userId as string) as string
+        return api.withQuery("/Items", {
+            userId: userId,
+            includeItemTypes: "Episode",
+            recursive: "true",
+            filters: "IsPlayed",
+            sortBy: "DatePlayed",
+            sortOrder: "Descending",
+            limit: home.MOST_WATCHED_EPISODES,
+            enableImages: "false",
+            enableTotalRecordCount: "false"
+        })
+    end function
+
+    function listOf(details as object) as object
+        return { screen: "BrowseScreen", details: details }
+    end function
+
+    function partWatchedPath(options as object, userId as string, itemType as string) as string
+        return api.withQuery("/UserItems/Resume", home.titles(options, userId, { mediaTypes: "Video", includeItemTypes: itemType }))
+    end function
+
+    function libraryRows(options as object, userId as string, libraries as object) as object
+        rows = []
+        for each library in libraries
+            shape = TileShape.POSTER
+            opens = home.listOf({ kind: "Movie", libraryId: library.Id })
+            paths = home.unwatchedFirst(home.titles(options, userId, {
+                parentId: library.Id,
+                includeItemTypes: "Movie",
+                recursive: "true",
+                sortBy: "DateCreated,SortName",
+                sortOrder: "Descending"
+            }))
+            if library.CollectionType = "music"
+                ' Music has no page of its own yet
+                shape = TileShape.SQUARE
+                opens = invalid
+                paths = [api.withQuery("/Items/Latest", home.titles(options, userId, { parentId: library.Id }))]
+            end if
+            if library.CollectionType = "tvshows"
+                opens = home.listOf({ kind: "Series", libraryId: library.Id })
+                paths = home.unwatchedFirst(home.titles(options, userId, {
+                    parentId: library.Id,
+                    includeItemTypes: "Series",
+                    recursive: "true",
+                    sortBy: "DateLastContentAdded,DateCreated",
+                    sortOrder: "Descending"
+                }))
+            end if
+            rows.push({ id: library.Id, kind: RowKind.TITLES, title: library.Name, shape: shape, paths: paths, opens: opens })
+        end for
+        return rows
+    end function
+
+    function networksRow(options as object, userId as string) as object
+        paths = []
+        for each network in options.networks
+            ' A few shows, because the best rated one might not have a picture
+            paths.push(api.withQuery("/Items", {
+                userId: userId,
+                includeItemTypes: "Series",
+                recursive: "true",
+                studios: network.match.join("|"),
+                sortBy: "CommunityRating,DateLastContentAdded",
+                sortOrder: "Descending",
+                limit: 8,
+                enableImageTypes: "Backdrop,Thumb",
+                imageTypeLimit: 1,
+                enableUserData: "false"
+            }))
+        end for
+        return { id: "networks", kind: RowKind.NETWORKS, title: tr("Networks"), shape: TileShape.SMALL_WIDE, paths: paths, networks: options.networks, opens: { screen: "NetworksScreen", details: {} } }
+    end function
+
+    function bingeRow(options as object, userId as string) as object
+        only = { filters: "IsUnplayed", minCommunityRating: options.bingeMinRating }
+        query = home.titles(options, userId, {
+            includeItemTypes: "Series",
+            recursive: "true",
+            sortBy: "CommunityRating,SortName",
+            sortOrder: "Descending"
+        })
+        query.append(only)
+        opens = home.listOf({ kind: "Series", sort: "rating", only: only })
+        return { id: "binge", kind: RowKind.TITLES, title: tr("Binge Worthy"), shape: TileShape.POSTER, paths: [api.withQuery("/Items", query)], opens: opens }
+    end function
+
+    ' A row for each collection, or Classics when the server has turned those off.
+    function pickedFilmRows(options as object, userId as string, collections as object, today as integer) as object
+        rows = []
+        if options.collectionRows
+            for each collection in collections
+                paths = home.unwatchedFirst(home.titles(options, userId, {
+                    parentId: collection.Id,
+                    sortBy: "DateCreated,SortName",
+                    sortOrder: "Descending"
+                }))
+                rows.push({ id: collection.Id, kind: RowKind.TITLES, title: collection.Name, shape: TileShape.POSTER, paths: paths, opens: { screen: "TitleScreen", details: { id: collection.Id, kind: "BoxSet" } } })
+            end for
+        else if options.showClassicsRow
+            only = {
+                maxPremiereDate: home.daysBefore(today, int(options.classicsYears * 365.25)),
+                minCommunityRating: options.classicsMinRating
+            }
+            query = home.titles(options, userId, {
+                includeItemTypes: "Movie",
+                recursive: "true",
+                sortBy: "CommunityRating,SortName",
+                sortOrder: "Descending"
+            })
+            query.append(only)
+            opens = home.listOf({ kind: "Movie", sort: "rating", only: only })
+            rows.push({ id: "classics", kind: RowKind.TITLES, title: tr("Classics"), shape: TileShape.POSTER, paths: home.unwatchedFirst(query), opens: opens })
+        end if
+        return rows
+    end function
+
+    function collectionsPath(userId as string, limit as integer) as string
+        return api.withQuery("/Items", {
+            userId: userId,
+            includeItemTypes: "BoxSet",
+            recursive: "true",
+            sortBy: "SortName",
+            limit: limit,
+            fields: "ChildCount",
+            enableImageTypes: "Primary,Backdrop,Thumb",
+            imageTypeLimit: 1,
+            enableUserData: "false",
+            enableTotalRecordCount: "false"
+        })
+    end function
+
+    ' Asks for twice as many as are shown, because unrated titles are dropped afterwards. Jellyfin
+    ' 10.11 ignores the age limit if it's asked to drop them itself.
+    function bannerPath(options as object, userId as string) as string
+        query = {
+            userId: userId,
+            includeItemTypes: options.heroTypes,
+            recursive: "true",
+            sortBy: "Random",
+            imageTypes: "Backdrop",
+            limit: options.heroItems * 2,
+            fields: "ChildCount,Genres,Overview,Studios",
+            enableImageTypes: "Backdrop",
+            imageTypeLimit: 1,
+            enableUserData: "false",
+            enableTotalRecordCount: "false"
+        }
+        if options.heroMaxRating <> "" then query.maxOfficialRating = options.heroMaxRating
+        return api.withQuery("/Items", query)
+    end function
+
+    function titles(options as object, userId as string, more as object) as object
+        query = {
+            userId: userId,
+            limit: home.tilesPerRow(options),
+            fields: home.FIELDS,
+            enableImageTypes: "Primary,Backdrop,Thumb",
+            imageTypeLimit: 1
+        }
+        query.append(more)
+        return query
+    end function
+
+    ' What somebody hasn't watched, and then what they have, so a row isn't empty once they've seen everything. Jellyfin
+    ' can sort by that too, but not inside a collection
+    function unwatchedFirst(query as object) as object
+        paths = []
+        for each state in ["IsUnplayed", "IsPlayed"]
+            asked = { filters: state }
+            asked.append(query)
+            paths.push(api.withQuery("/Items", asked))
+        end for
+        return paths
+    end function
+
+    ' The server's own number is for the website, so it only counts here when it's lower
+    function tilesPerRow(options as object) as integer
+        if options.rowSize < home.MOST_TILES then return options.rowSize
+        return home.MOST_TILES
+    end function
+
+    function daysBefore(today as integer, days as integer) as string
+        moment = createObject("roDateTime")
+        moment.fromSeconds(today - days * 86400)
+        return moment.toISOString()
+    end function
+
+end namespace

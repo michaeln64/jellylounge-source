@@ -1,0 +1,28 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const HEIGHT = 40
+' How far the ring reaches past the words
+const REACH = [16, 8]
+
+sub init()
+    m.look = theme.builtIn()
+    m.ring = m.top.findNode("ring")
+    m.label = m.top.findNode("label")
+    m.ring.blendColor = m.look.colors.highlight
+    theme.styleText(m.label, m.look.textSizes.body, m.look.colors.accent, Weight.SEMI_BOLD)
+    m.label.update({ height: HEIGHT, vertAlign: "center" })
+end sub
+
+sub onButtonChange()
+    theme.write(m.label, m.top.button.title)
+    m.top.width = m.label.boundingRect().width
+    m.ring.update({ width: m.top.width + REACH[0] * 2, height: HEIGHT + REACH[1] * 2, translation: [-REACH[0], -REACH[1]] })
+    draw()
+end sub
+
+sub draw()
+    m.ring.visible = m.top.isFocused
+    m.label.color = m.look.colors.accent
+    if m.top.isFocused then m.label.color = m.look.colors.text
+end sub

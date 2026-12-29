@@ -1,0 +1,140 @@
+import "pkg:/components/tasks/chooseServer.bs"
+import "pkg:/components/tasks/keepProfiles.bs"
+import "pkg:/components/tasks/loadChoices.bs"
+import "pkg:/components/tasks/loadHome.bs"
+import "pkg:/components/tasks/loadLink.bs"
+import "pkg:/components/tasks/loadLists.bs"
+import "pkg:/components/tasks/loadPlayer.bs"
+import "pkg:/components/tasks/loadTitle.bs"
+import "pkg:/components/tasks/signIn.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/settings/profiles.bs"
+
+const CODE_CHECK_MS = 3000
+const GREETING_CHECK_MS = 50
+' Old sign-ins are ended once this long has gone by without anybody asking for something
+const NOTHING_ASKED_MS = 3000
+
+sub init()
+    m.top.functionName = "listen"
+end sub
+
+sub listen()
+    port = createObject("roMessagePort")
+    for each field in ["findServer", "askForCode", "passwordSignIn", "openProfile", "loadHome", "followLink", "loadTitle", "loadSeason", "markWatched", "loadPage", "loadNetworks", "loadSuggestions", "lookUp", "loadHomeRows", "loadNetworkChoices", "saveChoices", "saveAddress", "saveLock", "saveBanner", "signOut", "loadPlayer", "loadSheets", "report", "savePlayback"]
+        m.top.observeField(field, port)
+    end for
+    m.waitingCode = invalid
+    m.serversInUse = {}
+    m.familyBanners = {}
+    m.pinTries = {}
+    m.earlierSignIns = []
+    ' Handing the profiles over waits until the first screen is built, so the servers are asked before that and can answer meanwhile
+    m.people = settings.loadProfiles()
+    connectEarly()
+    publishProfiles()
+
+    while true
+        ' A wait of 0 lasts until somebody asks for something
+        checkEvery = 0
+        if isValid(m.waitingCode) then checkEvery = CODE_CHECK_MS
+        if m.greetings.count() > 0
+            checkEvery = GREETING_CHECK_MS
+        else if m.isChoosing
+            checkEvery = 1000
+        else if checkEvery = 0 and m.earlierSignIns.count() > 0
+            checkEvery = NOTHING_ASKED_MS
+        end if
+        message = wait(checkEvery, port)
+        if isValid(message)
+            handle(message.getField(), message.getData())
+        else if m.greetings.count() > 0 or m.isChoosing
+            readGreetings()
+            if m.isChoosing then keepGreeting()
+        else if isValid(m.waitingCode)
+            checkCode()
+        else if m.earlierSignIns.count() > 0
+            earlier = m.earlierSignIns.shift()
+            endEarlierSignIn(earlier.profile, earlier.signedInAt)
+        end if
+    end while
+end sub
+
+sub handle(field as string, request as dynamic)
+    if not isValid(request) then return
+    ' Only pages can be left before their answer comes. Changes are always saved
+    m.pageVisit = invalid
+    ' A password or a PIN shouldn't outlive the request it's for
+    if field = "passwordSignIn" then m.top.passwordSignIn = invalid
+    if field = "saveLock" then m.top.saveLock = invalid
+    if field = "openProfile" then m.top.openProfile = invalid
+
+    if field = "signOut"
+        signOut(request)
+    else if field = "saveAddress"
+        saveAddress(request)
+    else if field = "saveLock"
+        saveLock(request)
+    else if field = "savePlayback"
+        savePlayback(request)
+    else if field = "saveBanner"
+        saveBanner(request)
+    else if field = "saveChoices"
+        saveChoices(request)
+    else if field = "markWatched"
+        markWatched(request)
+    else if field = "report"
+        sendReport(request)
+    else if hasMovedOn(request)
+        return
+    else
+        m.pageVisit = request.visit
+        load(field, request)
+        m.pageVisit = invalid
+    end if
+end sub
+
+sub load(field as string, request as object)
+    if field = "loadPlayer"
+        loadPlayer(request)
+    else if field = "loadSheets"
+        loadSheets(request)
+    else if field = "findServer"
+        findServer(request)
+    else if field = "askForCode"
+        askForCode(request)
+    else if field = "passwordSignIn"
+        signInWithPassword(request)
+    else if field = "openProfile"
+        openProfile(request)
+    else if field = "loadHome"
+        loadHome(request)
+    else if field = "followLink"
+        followLink(request)
+    else if field = "loadTitle"
+        loadTitle(request)
+    else if field = "loadSeason"
+        loadSeason(request)
+    else if field = "loadPage"
+        loadPage(request)
+    else if field = "loadNetworks"
+        loadNetworks(request)
+    else if field = "loadSuggestions"
+        loadSuggestions(request)
+    else if field = "lookUp"
+        lookUp(request)
+    else if field = "loadHomeRows"
+        loadHomeRows(request)
+    else if field = "loadNetworkChoices"
+        loadNetworkChoices(request)
+    end if
+end sub
+
+' While waiting for a server that may never answer
+function hasLeft() as boolean
+    return isValid(m.pageVisit) and m.pageVisit <> m.top.visit
+end function
+
+function hasMovedOn(request as object) as boolean
+    return request.visit <> m.top.visit
+end function

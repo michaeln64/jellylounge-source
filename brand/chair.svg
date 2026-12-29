@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 12 156 178">
+<defs><linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="157" y1="12" x2="128" y2="128"><stop offset="0" stop-color="#7463b8"/><stop offset="1" stop-color="#b9acf0"/></linearGradient>
+<linearGradient id="middle" gradientUnits="userSpaceOnUse" x1="157" y1="12" x2="135" y2="99"><stop offset="0" stop-color="#a294e0"/><stop offset="1" stop-color="#b9acf0"/></linearGradient></defs>
+<g stroke="#eb9a5a" stroke-width="10" stroke-linecap="round"><path d="M58 148l-8 36"/>
+<path d="M115 148l13 36"/></g>
+<path d="M153 28L134 104Q126 142 92 139L30 130" stroke="url(#edge)" stroke-width="32" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M153 28L134 104Q126 142 92 139L30 130" stroke="#8f7fd0" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M153 28L134 104Q126 142 92 139L30 130" stroke="url(#middle)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M153 28L134 104Q126 142 92 139L30 130" stroke="#8f7fd0" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M153 28L134 104Q126 142 92 139L30 130" stroke="#b9acf0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M64 59v44a5 5 0 0 0 7.500 4.300l37-22a5 5 0 0 0 0-8.600l-37-22a5 5 0 0 0-7.500 4.300z" fill="#eb9a5a"/>
+</svg>

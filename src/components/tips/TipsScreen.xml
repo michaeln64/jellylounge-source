@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What somebody new needs to know. Shown once, over their home screen, after they sign in on this Roku. -->
+<component name="TipsScreen" extends="Screen">
+  <script type="text/brighterscript" uri="TipsScreen.bs" />
+  <children>
+    <PageGlow />
+    <Label id="heading" width="1728" />
+    <Group id="tips" />
+    <QrCard id="website" />
+    <ButtonRow id="done" />
+  </children>
+</component>

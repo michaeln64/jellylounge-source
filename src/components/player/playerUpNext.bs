@@ -1,0 +1,120 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/playback/skips.bs"
+
+' "Skip intro" and the others like it, and the next episode
+
+' Over the line while the controls are up, and in the corner of the screen without them
+const SKIP_TOP = 736
+const SKIP_TOP_ALONE = 948
+
+' During an intro or the credits. It takes the focus while the controls are away, so one press of OK is enough
+sub showSkip()
+    if m.upNext.visible
+        if not m.upNext.isOver and not areCreditsOn() then closeUpNext()
+        return
+    end if
+    skip = invalid
+    if m.isReady and not m.isScrubbing then skip = playback.skipAt(m.skips, m.position)
+    ' A film can only jump to some places, and one of those may be before the end of what was skipped
+    if m.position < m.skippedFrom then m.skippedFrom = NOTHING_SKIPPED
+    if isValid(skip) and skip.from = m.skippedFrom then skip = invalid
+    if skip?.id = "following"
+        if m.isPlaying and not m.panel.visible
+            showUpNext(skip)
+            return
+        end if
+        skip = invalid
+    end if
+    if isValid(skip) then m.skip.share = (skip.until - m.position) / (skip.until - skip.from)
+    if skip?.from = m.skipNow?.from and isValid(skip) = m.skip.visible then return
+    m.skipNow = skip
+    if not isValid(skip)
+        hadFocus = m.skip.hasFocus()
+        m.skip.visible = false
+        m.skipShade.visible = false
+        if hadFocus then m.film.setFocus(true)
+        return
+    end if
+    m.skip.title = skip.title
+    spot = [1824 - m.skip.width, skipTop()]
+    ' The controls can be coming or going right now, and would take it along to where it was
+    m.skipTo.keyValue = [spot, spot]
+    m.skip.translation = spot
+    m.shadeTo.keyValue = [shadeOf(m.areShown), shadeOf(m.areShown)]
+    m.skipShade.opacity = shadeOf(m.areShown)
+    m.skipShade.visible = true
+    m.skip.visible = true
+    if m.film.hasFocus() then m.skip.setFocus(true)
+end sub
+
+function skipTop() as integer
+    if m.areShown then return SKIP_TOP
+    return SKIP_TOP_ALONE
+end function
+
+' The controls bring a shade of their own
+function shadeOf(areControlsShown as boolean) as float
+    if areControlsShown then return 0
+    return 1
+end function
+
+sub onSkip()
+    if m.isLoading then return
+    ' Up from the line gets here while somebody is looking for a place, and skipping gives that up
+    if m.isScrubbing then cancelScrub()
+    until = m.skipNow.until
+    m.skippedFrom = m.skipNow.from
+    seekTo(until)
+    showSkip()
+end sub
+
+' Once the credits start. With something after them, it's up to whoever is watching
+sub showUpNext(credits as object)
+    ' "Up next" takes the focus, and a pop-up without it stays up with no way to close it
+    m.top.getScene()@.closePopUp(invalid)
+    m.credits = credits
+    m.skipNow = invalid
+    m.skip.visible = false
+    m.skipShade.visible = false
+    hideControls()
+    openUpNext(false, playback.lastToTheEnd(credits, m.playing.length))
+end sub
+
+sub openUpNext(isOver as boolean, canCount as boolean)
+    m.upNext.isOver = isOver
+    m.upNext.isCounting = canCount and createObject("roDeviceInfo").isAutoplayEnabled()
+    m.upNext.visible = true
+    m.upNext.setFocus(true)
+end sub
+
+function areCreditsOn() as boolean
+    if m.position < m.credits.from then return false
+    return m.position < m.credits.until or playback.lastToTheEnd(m.credits, m.playing.length)
+end function
+
+sub closeUpNext()
+    m.skippedFrom = m.credits.from
+    m.upNext.visible = false
+    m.film.setFocus(true)
+end sub
+
+sub onUpNext(event as object)
+    if event.getData() = "play"
+        ' Nobody who goes on from the credits still has some of this one to see
+        if not m.upNext.isOver and m.playing.length > 0 then m.position = m.playing.length
+        playFollowing()
+    else if m.upNext.isOver
+        goBack()
+    else
+        closeUpNext()
+    end if
+end sub
+
+' Pressed twice, it would start twice
+sub playFollowing()
+    if m.isLoading then return
+    id = m.following.id
+    stopPlaying()
+    m.film.setFocus(true)
+    load({ id: id, start: 0 })
+end sub

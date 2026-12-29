@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="BrowseScreen" extends="Screen">
+  <script type="text/brighterscript" uri="BrowseScreen.bs" />
+  <children>
+    <Backdrop id="backdrop" size="[1344, 1080]" />
+    <StarHint id="starHint" />
+    <Label id="heading" height="48" vertAlign="center" />
+    <Rectangle id="divider" width="2" height="34" />
+    <Label id="count" height="40" vertAlign="center" />
+    <ButtonRow id="sorts" kind="TabButton" gap="30" />
+    <TileGrid id="posters"
+      itemComponentName="Tile"
+      numColumns="3"
+      numRows="3"
+      itemSpacing="[18, 18]"
+      vertFocusAnimationStyle="fixedFocus"
+      drawFocusFeedback="false"
+      muteAudioGuide="true" />
+    <LayoutGroup id="info" opacity="0" vertAlignment="bottom" itemSpacings="[12, 12, 20, 18]">
+      <StudioLabel id="studio" />
+      <Label id="name" width="840" wrap="true" maxLines="2" />
+      <FactsLine id="facts" />
+      <Label id="overview" width="840" wrap="true" maxLines="4" lineSpacing="7" />
+      <Label id="genres" width="840" />
+    </LayoutGroup>
+    <Notice id="notice" />
+    <Timer id="rest" duration="0.3" />
+    <Entrance id="entrance" />
+    <Animation id="appear" duration="0.45" easeFunction="linear">
+      <FloatFieldInterpolator key="[0, 1]" keyValue="[0, 1]" fieldToInterp="info.opacity" />
+    </Animation>
+  </children>
+</component>

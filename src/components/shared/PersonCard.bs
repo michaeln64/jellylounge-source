@@ -1,0 +1,31 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+' Words may be this much wider than the photo on each side
+const OVERHANG = 4
+
+sub init()
+    look = theme.builtIn()
+    m.photo = m.top.findNode("photo")
+    m.name = m.top.findNode("name")
+    m.part = m.top.findNode("part")
+    theme.styleText(m.name, look.textSizes.label, look.colors.text, Weight.MEDIUM)
+    theme.styleText(m.part, look.textSizes.badge, look.colors.secondaryText)
+end sub
+
+sub onWidthChange()
+    width = m.top.width
+    m.photo.size = width
+    m.name.update({ width: width + OVERHANG * 2, translation: [-OVERHANG, width + 16] })
+    m.part.update({ width: width + OVERHANG * 2, translation: [-OVERHANG, width + 48] })
+end sub
+
+sub onPersonChange()
+    person = m.top.person
+    if not isValid(person) then return
+    m.photo.person = person.title
+    m.photo.uri = person.hdPosterUrl
+    theme.write(m.name, person.title)
+    theme.write(m.part, person.caption)
+end sub

@@ -1,0 +1,48 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const INSET = 14
+const LABEL_HEIGHT = 34
+
+sub init()
+    look = theme.builtIn()
+    for each id in ["back", "label", "detail"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.back.update({ height: LABEL_HEIGHT, blendColor: look.colors.accent })
+    m.label.height = LABEL_HEIGHT
+    theme.styleText(m.label, look.textSizes.badge, look.colors.textOnAccent, Weight.BOLD)
+    theme.styleText(m.detail, look.textSizes.label, look.colors.text)
+end sub
+
+sub onSizeChange()
+    m.detail.width = m.top.size[0] - INSET * 2
+    if isValid(m.top.tile) then onTileChange()
+end sub
+
+sub onTileChange()
+    words = m.top.tile.label
+    detail = m.top.tile.detail
+    m.back.visible = words <> ""
+    m.label.visible = words <> ""
+    theme.write(m.detail, detail)
+    if words = "" then return
+
+    ' Measured without a width first, because the coloured label is only as long as its words
+    m.label.width = 0
+    theme.write(m.label, theme.capitals(words))
+    longest = m.top.size[0] - INSET * 2 - 20
+    width = m.label.boundingRect().width
+    if width > longest then width = longest
+    m.label.width = width
+
+    bottom = m.top.size[1]
+    top = bottom - INSET - LABEL_HEIGHT
+    if detail <> ""
+        m.detail.translation = [INSET, bottom - INSET - 28]
+        top -= 36
+    end if
+    m.back.update({ width: width + 20, translation: [INSET, top] })
+    m.label.translation = [INSET + 10, top]
+end sub

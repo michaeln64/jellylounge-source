@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stars, a few facts with lines between them, the age rating in a frame, and the quality on glass. -->
+<component name="FactsLine" extends="LayoutGroup">
+  <script type="text/brighterscript" uri="FactsLine.bs" />
+  <interface>
+    <!-- { stars, words, rating, quality }, as media.newFacts makes them -->
+    <field id="facts" type="assocarray" onChange="draw" />
+  </interface>
+</component>

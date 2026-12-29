@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain words in the accent colour, for opening and closing a long text. -->
+<component name="MoreButton" extends="RowButton">
+  <script type="text/brighterscript" uri="MoreButton.bs" />
+  <children>
+    <Poster id="ring" uri="pkg:/images/ring.9.png" />
+    <Label id="label" />
+  </children>
+</component>

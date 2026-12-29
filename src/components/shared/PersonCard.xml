@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a Tile shows for a person: a round photo with their name and part underneath. -->
+<component name="PersonCard" extends="Group">
+  <script type="text/brighterscript" uri="PersonCard.bs" />
+  <interface>
+    <field id="width" type="float" onChange="onWidthChange" />
+    <field id="person" type="node" onChange="onPersonChange" />
+    <field id="loadStatus" type="string" alias="photo.loadStatus" />
+  </interface>
+  <children>
+    <RoundPhoto id="photo" />
+    <Label id="name" horizAlign="center" />
+    <Label id="part" horizAlign="center" />
+  </children>
+</component>

@@ -1,0 +1,170 @@
+import "pkg:/source/api/send.bs"
+import "pkg:/source/api/serverAnswer.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/settings/profiles.bs"
+
+' Which of a person's addresses to use, at home or away
+
+' A server at home answers at once, so there's no use waiting long before trying the other address
+const ADDRESS_SECONDS = 4
+' When the other address has answered by then, the home one isn't there
+const HOME_SECONDS = 1.5
+' While somebody still has to say who's watching, a server that's down is tried again after this long, and one that works after a
+' while. An answer older than that counts for nothing
+const TRY_AGAIN_SECONDS = 5
+const WORKS_SECONDS = 45
+' Long enough to choose somebody. After that it would only keep the network busy
+const CHOOSING_SECONDS = 300
+
+' Finds out which addresses work while the app starts, so that nobody has to wait for one that doesn't. The first secure connection to
+' a server also takes about half a second, and the Roku keeps it open. This only asks for what a server tells anybody, without a token
+sub connectEarly()
+    ' The requests that haven't been answered yet, and what readServer said the last time
+    m.greetings = {}
+    m.greeted = {}
+    m.greetingPort = createObject("roMessagePort")
+    m.isChoosing = true
+    m.choosingSince = upTime(0)
+    keepGreeting()
+end sub
+
+sub keepGreeting()
+    if m.people.count() = 0 or upTime(0) - m.choosingSince > CHOOSING_SECONDS then m.isChoosing = false
+    for each profile in m.people
+        for each server in serversOf(profile)
+            if not isValid(m.greetings[server]) and isDue(m.greeted[server]) then greet(server)
+        end for
+    end for
+    chooseEarly()
+end sub
+
+function isDue(answer as dynamic) as boolean
+    return not isValid(answer) or upTime(0) > answer.goodUntil
+end function
+
+sub greet(server as string)
+    request = { method: "GET", url: server + api.INFO_PATH, connection: newConnection(server) }
+    m.greetings[server] = { transfer: api.start(request, m.greetingPort), since: upTime(0) }
+end sub
+
+sub readGreetings()
+    message = m.greetingPort.getMessage()
+    while isValid(message)
+        for each server in m.greetings.keys()
+            if m.greetings[server].transfer.getIdentity() = message.getSourceIdentity()
+                answer = api.readAnswer(message)
+                answer.address = server
+                endGreeting(server, api.readServer(answer))
+            end if
+        end for
+        message = m.greetingPort.getMessage()
+    end while
+
+    for each server in m.greetings.keys()
+        if upTime(0) - m.greetings[server].since > ADDRESS_SECONDS
+            m.greetings[server].transfer.asyncCancel()
+            endGreeting(server, { problem: ServerProblem.UNREACHABLE })
+        end if
+    end for
+end sub
+
+sub endGreeting(server as string, answer as object)
+    answer.goodUntil = upTime(0) + TRY_AGAIN_SECONDS
+    if answer.problem = ServerProblem.NONE then answer.goodUntil = upTime(0) + WORKS_SECONDS
+    m.greeted[server] = answer
+    m.greetings.delete(server)
+end sub
+
+' For the pictures under "Who's watching?", which come from the address that works
+sub chooseEarly()
+    hasChanged = false
+    for each profile in m.people
+        if profile.otherServer <> ""
+            found = greetedAddress(profile)
+            if found.address <> "" and found.address <> serverInUse(profile)
+                m.serversInUse[profile.id] = found.address
+                hasChanged = true
+            end if
+        end if
+    end for
+    if hasChanged then publishProfiles()
+end sub
+
+' With isWaiting when an address that hasn't answered yet could still be the one
+function greetedAddress(profile as object) as object
+    recent = {}
+    isPending = false
+    isPatient = false
+    for each server in serversOf(profile)
+        answer = m.greeted[server]
+        greeting = m.greetings[server]
+        ' Until it's been tried again, the last answer counts
+        if isValid(answer) and (m.isChoosing or not isDue(answer))
+            recent[server] = answer
+        else if isValid(greeting)
+            isPending = true
+            if upTime(0) - greeting.since < HOME_SECONDS then isPatient = true
+        end if
+    end for
+    found = api.workingAddress(serversOf(profile), recent, profile.serverId, isPatient)
+    found.isWaiting = found.isWaiting and isPending
+    found.isKnown = recent.count() = serversOf(profile).count()
+    ' With one address there's nothing to choose, only whether it's worth trying
+    if profile.otherServer = "" and found.isKnown and recent[profile.server].problem <> ServerProblem.UNREACHABLE then found.address = profile.server
+    return found
+end function
+
+function serverInUse(profile as object) as string
+    return m.serversInUse[profile.id] ?? profile.server
+end function
+
+' Finds out which of somebody's addresses to use for now, or that none of them works. Away from home, something else may well answer
+' at the home address, so with two of them their token is only sent once the server has given the right ID. With isAfresh it doesn't go
+' by what was found while the app started, and takes its time
+function chooseAddress(profile as object, isAfresh = false as boolean) as boolean
+    if not isAfresh
+        readGreetings()
+        found = greetedAddress(profile)
+        while found.isWaiting
+            sleep(GREETING_CHECK_MS)
+            readGreetings()
+            found = greetedAddress(profile)
+        end while
+        if found.address <> "" and profile.otherServer <> "" then use(profile, found.address)
+        if found.address <> "" then return true
+        if found.isKnown then return false
+    end if
+    if profile.otherServer = "" then return true
+    for each server in serversOf(profile)
+        answer = api.sendAll([{ method: "GET", url: server + api.INFO_PATH, connection: newConnection(server) }], ADDRESS_SECONDS)[0]
+        answer.address = server
+        found = api.readServer(answer)
+        if found.problem = ServerProblem.NONE and found.id = profile.serverId
+            use(profile, found.address)
+            return true
+        end if
+    end for
+    return false
+end function
+
+sub use(profile as object, server as string)
+    if m.serversInUse[profile.id] = server then return
+    m.serversInUse[profile.id] = server
+    publishProfiles()
+end sub
+
+sub saveAddress(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    if isText(request.server)
+        settings.changeServer(profile, request.server)
+        m.serversInUse[profile.id] = profile.server
+    else
+        profile.otherServer = request.otherServer
+        if profile.otherServer = "" then m.serversInUse[profile.id] = profile.server
+    end if
+    settings.saveProfile(profile)
+    publishProfiles()
+    ' The pictures on Home still come from the old address
+    if isText(request.server) then m.top.changes++
+end sub

@@ -1,0 +1,98 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const SECONDS_TO_CONFIRM = 6
+' Milliseconds. A worn OK button can send two presses this close together, so a second one this soon doesn't count as a yes
+const CONFIRM_BOUNCE = 300
+
+sub init()
+    look = theme.builtIn()
+    m.top.itemSize = [764, 72]
+    m.top.itemSpacing = [0, 12]
+    m.top.numRows = 6
+    m.top.vertFocusAnimationStyle = "floatingFocus"
+    m.top.color = look.colors.text
+    m.top.focusedColor = look.colors.textOnHighlight
+    m.top.focusBitmapUri = "pkg:/images/pill-list.9.png"
+    m.top.focusBitmapBlendColor = look.colors.highlight
+    ' While something else on the page has the focus
+    m.top.focusFootprintBitmapUri = "pkg:/images/pill-list.9.png"
+    m.top.focusFootprintBlendColor = look.colors.glass
+    m.colors = look.colors
+    m.sure = -1
+    m.sinceSure = createObject("roTimespan")
+    m.confirmTime = createObject("roSGNode", "Timer")
+    m.confirmTime.duration = SECONDS_TO_CONFIRM
+    m.confirmTime.observeField("fire", "forgetPress")
+    m.top.observeField("itemFocused", "onItemFocused")
+    m.figtree = theme.fontOf(look.textSizes.body)
+    m.figtreeFocused = theme.fontOf(look.textSizes.body, Weight.SEMI_BOLD)
+    m.top.observeField("itemSelected", "onItemSelected")
+    chooseFont(false)
+end sub
+
+sub onButtonsChange()
+    m.sure = -1
+    content = createObject("roSGNode", "ContentNode")
+    hasOtherLetters = false
+    for each button in m.top.buttons
+        title = wordsFor(button.title)
+        content.createChild("ContentNode").title = title
+        if not theme.isInFigtree(title) then hasOtherLetters = true
+        if isValid(button.askAgain) and not theme.isInFigtree(wordsFor(button.askAgain)) then hasOtherLetters = true
+    end for
+    chooseFont(hasOtherLetters)
+    m.top.content = content
+    m.top.jumpToItem = 0
+end sub
+
+' A list can't use theme.write, so this leaves out what neither font has letters for, as write does
+function wordsFor(title as string) as string
+    return theme.withoutEmoji(theme.orPlaceholder(title))
+end function
+
+' One font for the whole list, so a single name in another alphabet changes all of it
+sub chooseFont(hasOtherLetters as boolean)
+    m.top.font = m.figtree
+    m.top.focusedFont = m.figtreeFocused
+    if not hasOtherLetters then return
+    for each field in ["font", "focusedFont"]
+        size = m.top[field].size
+        m.top[field] = "font:MediumSystemFont"
+        m.top[field].size = size
+    end for
+end sub
+
+sub onItemFocused()
+    forgetPress()
+    m.top.focusBitmapBlendColor = m.colors.highlight
+    m.top.focusedColor = m.colors.textOnHighlight
+    ' Roku can say this before there are any
+    if not isValid(m.top.buttons) or m.top.itemFocused < 0 then return
+    if not isValid(m.top.buttons[m.top.itemFocused]?.askAgain) then return
+    m.top.focusBitmapBlendColor = m.colors.danger
+    m.top.focusedColor = m.colors.text
+end sub
+
+sub onItemSelected()
+    if m.top.isPaused then return
+    index = m.top.itemSelected
+    button = m.top.buttons[index]
+    if isValid(button.askAgain) and m.sure <> index
+        m.sure = index
+        m.sinceSure.mark()
+        m.top.content.getChild(index).title = wordsFor(button.askAgain)
+        m.confirmTime.control = "start"
+        return
+    end if
+    if m.sure = index and m.sinceSure.totalMilliseconds() < CONFIRM_BOUNCE then return
+    m.top.pressed = button.id
+end sub
+
+sub forgetPress()
+    m.confirmTime.control = "stop"
+    if m.sure < 0 then return
+    m.top.content.getChild(m.sure).title = wordsFor(m.top.buttons[m.sure].title)
+    m.sure = -1
+end sub

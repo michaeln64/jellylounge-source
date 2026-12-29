@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page for a library, with networks in it in place of titles. -->
+<component name="NetworksScreen" extends="BrowseScreen">
+  <script type="text/brighterscript" uri="NetworksScreen.bs" />
+</component>

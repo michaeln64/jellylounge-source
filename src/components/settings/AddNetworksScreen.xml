@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The networks that the shows in the library are on, to put on the home screen. -->
+<component name="AddNetworksScreen" extends="ChoicesScreen">
+  <script type="text/brighterscript" uri="AddNetworksScreen.bs" />
+</component>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which networks are on the home screen, and in which order. Searching finds everybody who made a show in the library. -->
+<component name="HomeNetworksScreen" extends="ChoicesScreen">
+  <script type="text/brighterscript" uri="HomeNetworksScreen.bs" />
+</component>

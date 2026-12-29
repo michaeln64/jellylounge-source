@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A row's name on a glass pill. The list sets the content. -->
+<component name="RowHeading" extends="Group">
+  <script type="text/brighterscript" uri="RowHeading.bs" />
+  <interface>
+    <field id="content" type="node" onChange="onContentChange" />
+  </interface>
+  <children>
+    <Poster id="back" uri="pkg:/images/pill-48.9.png" height="48" />
+    <Poster id="edge" uri="pkg:/images/pill-edge-48.9.png" height="48" />
+    <Label id="label" height="48" vertAlign="center" translation="[24, 0]" />
+  </children>
+</component>

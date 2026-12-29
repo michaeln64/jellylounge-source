@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One line of a ChoiceList: a name with a switch, and beside it a handle for moving the line. A line with an icon has
+     neither, and does something when it's pressed. -->
+<component name="ChoiceRow" extends="Group">
+  <script type="text/brighterscript" uri="ChoiceRow.bs" />
+  <interface>
+    <!-- { title, isOn, icon } -->
+    <field id="line" type="assocarray" onChange="onLineChange" />
+    <field id="canMove" type="boolean" />
+    <!-- What the remote is on: "", "line", "handle" or "moving". Setting it draws the line -->
+    <field id="focus" type="string" alwaysNotify="true" onChange="draw" />
+  </interface>
+  <children>
+    <Poster id="back" uri="pkg:/images/row.9.png" />
+    <Poster id="ring" uri="pkg:/images/ring.9.png" />
+    <Poster id="icon" />
+    <Label id="title" />
+    <Poster id="track" uri="pkg:/images/switch.png" />
+    <Poster id="knob" uri="pkg:/images/circle.png" />
+    <Group id="handle">
+      <Poster id="handleBack" uri="pkg:/images/row.9.png" />
+      <Poster id="handleRing" uri="pkg:/images/ring.9.png" />
+      <Poster id="handleIcon" uri="pkg:/images/icon-move.png" />
+    </Group>
+  </children>
+</component>

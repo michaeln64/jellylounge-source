@@ -1,0 +1,25 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const WIDTH = 1080
+const LINE = 38
+const GAP = 8
+
+sub onCreditsChange()
+    look = theme.builtIn()
+    m.top.removeChildrenIndex(m.top.getChildCount(), 0)
+    top = 0
+    for each credit in m.top.credits
+        if theme.readable(credit.names) = "" then continue for
+        job = m.top.createChild("Label")
+        theme.styleText(job, look.textSizes.label, look.colors.softText, Weight.MEDIUM)
+        theme.write(job, credit.job)
+        job.translation = [0, top]
+        left = job.boundingRect().width + GAP
+        names = m.top.createChild("Label")
+        theme.styleText(names, look.textSizes.label, look.colors.secondaryText)
+        theme.write(names, credit.names)
+        names.update({ width: WIDTH - left, translation: [left, top] })
+        top += LINE
+    end for
+end sub

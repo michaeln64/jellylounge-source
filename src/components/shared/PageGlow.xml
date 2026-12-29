@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page's soft light, the same as on the opening screen: wine red from the foot and wine purple
+     from the left. The colours are in the picture. -->
+<component name="PageGlow" extends="Poster">
+  <script type="text/brighterscript" uri="PageGlow.bs" />
+</component>

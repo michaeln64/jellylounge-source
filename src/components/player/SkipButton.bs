@@ -1,0 +1,53 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const NARROWEST = 236
+const ICON_SIZE = 32
+const ICON_GAP = 24
+const LINE_TOP = 58
+
+sub init()
+    m.look = theme.builtIn()
+    for each id in ["label", "icon", "track", "line"]
+        m[id] = m.top.findNode(id)
+    end for
+    theme.styleText(m.label, m.look.textSizes.heading, m.look.colors.text, Weight.SEMI_BOLD)
+    m.track.update({ color: m.look.colors.switchOff, translation: [0, LINE_TOP] })
+    m.line.translation = [0, LINE_TOP]
+    m.audioGuide = createObject("roAudioGuide")
+    m.top.observeField("focusedChild", "onFocusChange")
+    draw()
+end sub
+
+sub onTitleChange()
+    theme.write(m.label, m.top.title)
+    width = m.label.boundingRect().width + ICON_GAP + ICON_SIZE
+    if width < NARROWEST then width = NARROWEST
+    m.top.width = width
+    m.icon.translation = [width - ICON_SIZE, 6]
+    m.track.width = width
+    drawLine()
+end sub
+
+sub drawLine()
+    m.line.width = m.top.width * m.top.share
+end sub
+
+' Orange when OK skips
+sub draw()
+    color = m.look.colors.softText
+    if m.top.hasFocus() then color = m.look.colors.highlight
+    m.icon.blendColor = color
+    m.line.color = color
+end sub
+
+sub onFocusChange()
+    draw()
+    if m.top.hasFocus() then m.audioGuide.say(m.top.title, true, true)
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press or key <> "OK" then return false
+    m.top.pressed = true
+    return true
+end function

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img">
+<title>JellyLounge</title>
+<defs>
+<radialGradient id="g0" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1.5" gradientTransform="translate(614.4 1105.9) rotate(-5) scale(870.4 819.2)"><stop offset="0.000" stop-color="#8c2243" stop-opacity="0.4290"/><stop offset="0.083" stop-color="#8c2243" stop-opacity="0.4118"/><stop offset="0.167" stop-color="#8c2243" stop-opacity="0.3645"/><stop offset="0.250" stop-color="#8c2243" stop-opacity="0.2973"/><stop offset="0.333" stop-color="#8c2243" stop-opacity="0.2235"/><stop offset="0.417" stop-color="#8c2243" stop-opacity="0.1549"/><stop offset="0.500" stop-color="#8c2243" stop-opacity="0.0988"/><stop offset="0.583" stop-color="#8c2243" stop-opacity="0.0579"/><stop offset="0.667" stop-color="#8c2243" stop-opacity="0.0310"/><stop offset="0.750" stop-color="#8c2243" stop-opacity="0.0150"/><stop offset="0.833" stop-color="#8c2243" stop-opacity="0.0064"/><stop offset="0.917" stop-color="#8c2243" stop-opacity="0.0020"/><stop offset="1.000" stop-color="#8c2243" stop-opacity="0.0000"/></radialGradient>
+<radialGradient id="g1" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1.5" gradientTransform="translate(41.0 634.9) rotate(8) scale(563.2 819.2)"><stop offset="0.000" stop-color="#683974" stop-opacity="0.3025"/><stop offset="0.083" stop-color="#683974" stop-opacity="0.2904"/><stop offset="0.167" stop-color="#683974" stop-opacity="0.2570"/><stop offset="0.250" stop-color="#683974" stop-opacity="0.2096"/><stop offset="0.333" stop-color="#683974" stop-opacity="0.1576"/><stop offset="0.417" stop-color="#683974" stop-opacity="0.1092"/><stop offset="0.500" stop-color="#683974" stop-opacity="0.0696"/><stop offset="0.583" stop-color="#683974" stop-opacity="0.0408"/><stop offset="0.667" stop-color="#683974" stop-opacity="0.0219"/><stop offset="0.750" stop-color="#683974" stop-opacity="0.0106"/><stop offset="0.833" stop-color="#683974" stop-opacity="0.0045"/><stop offset="0.917" stop-color="#683974" stop-opacity="0.0014"/><stop offset="1.000" stop-color="#683974" stop-opacity="0.0000"/></radialGradient>
+</defs>
+<rect width="1024" height="1024" fill="#1e1424"/>
+<rect width="1024" height="1024" fill="url(#g0)"/>
+<rect width="1024" height="1024" fill="url(#g1)"/>
+<g transform="translate(181.21 148.85) scale(3.5955)">
+<defs><linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="157" y1="12" x2="128" y2="128"><stop offset="0" stop-color="#7463b8"/><stop offset="1" stop-color="#b9acf0"/></linearGradient>
+<linearGradient id="middle" gradientUnits="userSpaceOnUse" x1="157" y1="12" x2="135" y2="99"><stop offset="0" stop-color="#a294e0"/><stop offset="1" stop-color="#b9acf0"/></linearGradient></defs>
+<g stroke="#eb9a5a" stroke-width="10" stroke-linecap="round"><path d="M58 148l-8 36"/>
+<path d="M115 148l13 36"/></g>
+<path d="M153 28L134 104Q126 142 92 139L30 130" stroke="url(#edge)" stroke-width="32" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M153 28L134 104Q126 142 92 139L30 130" stroke="#8f7fd0" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M153 28L134 104Q126 142 92 139L30 130" stroke="url(#middle)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M153 28L134 104Q126 142 92 139L30 130" stroke="#8f7fd0" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M153 28L134 104Q126 142 92 139L30 130" stroke="#b9acf0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<path d="M64 59v44a5 5 0 0 0 7.500 4.300l37-22a5 5 0 0 0 0-8.600l-37-22a5 5 0 0 0-7.500 4.300z" fill="#eb9a5a"/>
+</g>
+</svg>

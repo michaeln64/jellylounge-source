@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="HomeScreen" extends="Screen">
+  <script type="text/brighterscript" uri="HomeScreen.bs" />
+  <children>
+    <Banner id="banner" />
+    <TileRows id="rows" hasHeadings="false" isHeld="true" />
+    <Label id="serverName" width="640" />
+    <StarHint id="starHint" />
+    <AccountPhoto id="photo" />
+    <HomeVoice id="voice" />
+    <Entrance id="entrance" />
+  </children>
+</component>

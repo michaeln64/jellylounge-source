@@ -1,0 +1,191 @@
+import "pkg:/source/api/address.bs"
+import "pkg:/source/api/items.bs"
+import "pkg:/source/api/send.bs"
+import "pkg:/source/api/serverAnswer.bs"
+import "pkg:/source/api/signInProblem.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/settings/lockRules.bs"
+import "pkg:/source/settings/pinCode.bs"
+import "pkg:/source/settings/profiles.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+
+' The people saved on this Roku, and their PINs and settings
+
+' Screens get everything about a profile except its token and PIN
+sub publishProfiles()
+    ' Kept because the addresses are looked at many times a second while the app starts
+    m.people = settings.loadProfiles()
+    profiles = []
+    for each profile in m.people
+        profiles.push(withoutToken(profile))
+    end for
+    m.top.profiles = profiles
+end sub
+
+function withoutToken(profile as object) as object
+    shown = {}
+    shown.append(profile)
+    shown.delete("token")
+    shown.delete("pin")
+    shown.delete("childLock")
+    shown.delete("familyBanner")
+    shown.hasFamilyBanner = isValid(m.familyBanners[profile.id]) and m.familyBanners[profile.id]
+    shown.hasPin = profile.pin <> ""
+    shown.isChildLocked = profile.childLock <> ""
+    shown.asksForPin = settings.asksForPin(profile)
+    shown.wasLast = settings.lastPerson() = profile.id
+    shown.serverInUse = serverInUse(profile)
+    shown.pictures = []
+    servers = serversOf(profile)
+    if servers[0] <> shown.serverInUse then servers.reverse()
+    for each server in servers
+        picture = api.userPictureUrl(server, profile.userId, profile.picture, theme.builtIn().personPhoto)
+        if picture <> "" then shown.pictures.push(picture)
+    end for
+    return shown
+end function
+
+' userId and isChildLocked are for getAll, which is where child lock works
+function connectionOf(profile as object) as object
+    return {
+        server: serverInUse(profile),
+        deviceId: profile.id,
+        token: profile.token,
+        userId: profile.userId,
+        isChildLocked: profile.childLock <> ""
+    }
+end function
+
+function serversOf(profile as object) as object
+    if profile.otherServer = "" then return [profile.server]
+    return address.homeFirst(profile.server, profile.otherServer)
+end function
+
+' What's wrong with a PIN, or nothing. While somebody has to wait, even the right one isn't looked at
+function tryPin(profile as object, typed as dynamic) as string
+    tries = m.pinTries[profile.id] ?? lockRules.noTries()
+    if lockRules.isWaiting(tries, upTime(0)) then return SignInProblem.TOO_MANY_PINS
+    if pinCode.isRight(typed, profile.pin)
+        m.pinTries.delete(profile.id)
+        return ""
+    end if
+    tries = lockRules.afterMiss(tries, upTime(0))
+    m.pinTries[profile.id] = tries
+    if lockRules.isWaiting(tries, upTime(0)) then return SignInProblem.TOO_MANY_PINS
+    return SignInProblem.WRONG_PIN
+end function
+
+' Changing the PIN or child lock takes the PIN there is, if there is one
+sub saveLock(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    if profile.pin <> ""
+        problem = tryPin(profile, request.pin)
+        if problem <> ""
+            m.top.savedLock = { visit: request.visit, problem: problem }
+            return
+        end if
+    end if
+
+    lockRules.change(profile, request)
+    settings.saveProfile(profile)
+    publishProfiles()
+    m.top.savedLock = { visit: request.visit, profile: withoutToken(profile) }
+end sub
+
+sub savePlayback(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    for each choice in ["audio", "subtitles", "subtitlesAlways"]
+        profile[choice] = request.changes[choice] ?? profile[choice]
+    end for
+    settings.saveProfile(profile)
+    publishProfiles()
+    m.top.savedLock = { visit: request.visit, profile: withoutToken(profile) }
+end sub
+
+sub saveBanner(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    profile.familyBanner = "off"
+    if request.isFamily then profile.familyBanner = "on"
+    settings.saveProfile(profile)
+    m.familyBanners[profile.id] = request.isFamily
+    publishProfiles()
+    m.top.changes++
+    m.top.savedLock = { visit: request.visit, profile: withoutToken(profile) }
+end sub
+
+function savedProfile(id as string) as dynamic
+    for each profile in settings.loadProfiles()
+        if profile.id = id then return profile
+    end for
+    return invalid
+end function
+
+sub openProfile(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+
+    if settings.asksForPin(profile)
+        problem = tryPin(profile, request.pin)
+        if problem <> ""
+            m.top.signInProblem = { visit: request.visit, problem: problem, profile: withoutToken(profile) }
+            return
+        end if
+    end if
+    if not chooseAddress(profile, request.isAfresh = true)
+        m.top.signInProblem = { visit: request.visit, problem: SignInProblem.UNREACHABLE, profile: withoutToken(profile) }
+        return
+    end if
+    check = api.getJson(connectionOf(profile), "/Users/Me")
+    if hasMovedOn(request) then return
+    if check.status = 200 and isText(check.json?.Id)
+        refreshProfile(profile, check.json)
+        m.isChoosing = false
+        ' Their account page says whether the family banner is on, which only comes with the home screen
+        if request.isEditing = true and not isValid(m.familyBanners[profile.id])
+            planHome(connectionOf(profile), profile)
+            if hasMovedOn(request) then return
+        end if
+        m.top.signedIn = { visit: request.visit, profile: withoutToken(profile), isEditing: request.isEditing = true }
+        rememberPerson(profile)
+    else if check.status = 401
+        m.top.signInProblem = { visit: request.visit, problem: SignInProblem.ENDED, profile: withoutToken(profile) }
+    else
+        m.top.signInProblem = { visit: request.visit, problem: SignInProblem.UNREACHABLE, profile: withoutToken(profile) }
+    end if
+end sub
+
+' For links, which open the app for whoever watched last
+sub rememberPerson(profile as object)
+    if settings.lastPerson() = profile.id then return
+    settings.rememberPerson(profile.id)
+    publishProfiles()
+end sub
+
+' People change their name or picture on the server now and then
+sub refreshProfile(profile as object, user as object)
+    ' Not the whole profile, as Roku can write the same field's name with other capitals afterwards
+    before = formatJson([profile.userName, profile.picture, profile.serverId])
+    if isText(user.Name) then profile.userName = user.Name
+    profile.picture = textOrNothing(user.PrimaryImageTag)
+    ' Not known for somebody who signed in before this was saved
+    if profile.serverId = "" then profile.serverId = textOrNothing(user.ServerId)
+    if formatJson([profile.userName, profile.picture, profile.serverId]) = before then return
+    settings.saveProfile(profile)
+    publishProfiles()
+end sub
+
+sub signOut(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+
+    ' Forgotten here first, so closing the app during a slow answer can't leave them signed in
+    settings.deleteProfile(profile.id)
+    publishProfiles()
+    cancelled = { status: 0 }
+    if isValid(m.serversInUse[profile.id]) or chooseAddress(profile, true) then cancelled = api.postJson(connectionOf(profile), "/Sessions/Logout")
+    ' 401 means the server had already forgotten this token
+    m.top.signedOut = { visit: request.visit, profile: withoutToken(profile), isCancelled: cancelled.status = 204 or cancelled.status = 401 }
+end sub

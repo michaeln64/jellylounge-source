@@ -1,0 +1,6 @@
+' Each kind of button says what these do
+sub onButtonChange()
+end sub
+
+sub draw()
+end sub

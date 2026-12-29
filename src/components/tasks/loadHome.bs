@@ -1,0 +1,249 @@
+import "pkg:/components/tasks/tileContent.bs"
+import "pkg:/source/api/items.bs"
+import "pkg:/source/home/banner.bs"
+import "pkg:/source/home/choices.bs"
+import "pkg:/source/home/rows.bs"
+import "pkg:/source/home/settings.bs"
+import "pkg:/source/home/tiles.bs"
+import "pkg:/source/home/unreadable.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/lists/browse.bs"
+import "pkg:/source/media/tiles.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+
+' Enough to fill the screen. The rest are asked for once these are showing.
+const FIRST_ROWS = 2
+' Asking a small server for dozens of rows at once would slow all of them down
+const ROWS_AT_ONCE = 10
+
+sub loadHome(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    connection = connectionOf(profile)
+
+    plan = planHome(connection, profile)
+    if isValid(plan.problem)
+        m.top.home = { visit: request.visit, problem: plan.problem }
+        return
+    end if
+    if plan.rows.count() = 0
+        m.top.home = { visit: request.visit, bannerSeconds: 0, isFamilyBanner: true, libraries: [], rows: noLibraries() }
+        m.top.moreHomeRows = { visit: request.visit, rows: createObject("roSGNode", "ContentNode"), isLast: true }
+        return
+    end if
+    rows = plan.rows
+    options = plan.options
+
+    first = loadRows(connection, rows, 0, FIRST_ROWS, options, home.bannerPath(options, profile.userId))
+    if hasMovedOn(request) then return
+    ' Read before the rows are handed over. After that they belong to the screen, and every read waits for it
+    titles = {}
+    home.collectTitles(first.rows, titles)
+    m.top.home = {
+        visit: request.visit,
+        banner: first.banner,
+        isFamilyBanner: options["heroMaxRating"] <> "",
+        bannerSeconds: options.heroIntervalMs / 1000,
+        libraries: menuOf(plan),
+        rows: first.rows
+    }
+
+    start = FIRST_ROWS
+    isLast = false
+    while not isLast
+        others = loadRows(connection, rows, start, start + ROWS_AT_ONCE, options)
+        if hasMovedOn(request) then return
+        start += ROWS_AT_ONCE
+        isLast = start >= rows.count()
+        home.collectTitles(others.rows, titles)
+        isWarningDue = false
+        if isLast then isWarningDue = takeLettersWarning(profile.id, titles)
+        m.top.moreHomeRows = { visit: request.visit, rows: others.rows, isLast: isLast, isWarningDue: isWarningDue }
+    end while
+end sub
+
+' Once for each person, because it's up to whoever looks after the server. True the first time the warning is due, and
+' saves that this person has been told
+function takeLettersWarning(profileId as string, titles as object) as boolean
+    if not home.areUnreadable(titles) then return false
+    ' Read again, as something else can have been saved since the rows were asked for
+    profile = savedProfile(profileId)
+    if not isValid(profile) or profile.lettersWarning <> "" then return false
+    profile.lettersWarning = "shown"
+    settings.saveProfile(profile)
+    return true
+end function
+
+' { options, choices, usualNetworks, libraries, everyRow, rows, areChoicesRead, areSettingsRead } for this person, or { problem }.
+' The rows are the ones they want to see, out of every row. Without libraries there are none.
+function planHome(connection as object, profile as object) as object
+    answers = getAll(connection, [
+        api.withQuery("/UserViews", { userId: profile.userId }),
+        home.collectionsPath(profile.userId, home.MAX_COLLECTIONS),
+        "/web/jellynow/jellynow.json",
+        api.withQuery("/DisplayPreferences/jellynow", { userId: profile.userId, client: "emby" }),
+        home.choicesPath(profile.userId)
+    ])
+    if hasLeft() then return { problem: SignInProblem.UNREACHABLE }
+    if answers[0].status = 401 then return { problem: SignInProblem.ENDED }
+    ' Something between here and the server can answer with a page of its own
+    if answers[0].status <> 200 or not isValid(answers[0].json) then return { problem: SignInProblem.UNREACHABLE }
+
+    options = home.applySettings(home.defaultSettings(), answers[2].json)
+    options = home.applyAccount(options, answers[3].json)
+    options["heroMaxRating"] = home.bannerLimit(options["heroMaxRating"], profile.familyBanner)
+    rememberBanner(profile.id, options["heroMaxRating"] <> "")
+    choices = home.readChoices(answers[4].json)
+    usualNetworks = options.networks
+    if isValid(choices.networks) then options.networks = choices.networks
+
+    libraries = api.readItems(answers[0])
+    rows = []
+    if libraries.count() > 0 then rows = home.planRows(options, profile.userId, libraries, api.readItems(answers[1]), createObject("roDateTime").asSeconds())
+    return {
+        options: options,
+        choices: choices,
+        usualNetworks: usualNetworks,
+        libraries: libraries,
+        everyRow: rows,
+        rows: home.withoutHidden(home.arrange(rows, choices), choices),
+        ' False when the collections or the choices are only empty because their request failed. A page that saves
+        ' somebody's choices would then write that over what the server has
+        areChoicesRead: answers[1].status = 200 and answers[4].status = 200,
+        ' A server without JellyNow answers 404 for its file, and one that keeps its web pages to itself can answer 403.
+        ' Only no answer or a server error leaves the server's own list unknown
+        areSettingsRead: answers[2].status = 200 or (answers[2].status >= 400 and answers[2].status < 500)
+    }
+end function
+
+' So the settings page can say whether it's on for somebody who only chose on the website
+sub rememberBanner(profileId as string, isFamily as boolean)
+    if m.familyBanners[profileId] = isFamily then return
+    m.familyBanners[profileId] = isFamily
+    publishProfiles()
+end sub
+
+' The libraries that have a page of their own, and the networks. Music comes in a later version
+function menuOf(plan as object) as object
+    menu = []
+    for each library in plan.libraries
+        if library.CollectionType = "movies" then menu.push({ id: library.Id, title: library.Name, kind: "Movie" })
+        if library.CollectionType = "tvshows" then menu.push({ id: library.Id, title: library.Name, kind: "Series" })
+    end for
+    networks = networksRowOf(plan)
+    if isValid(networks) then menu.push({ id: "networks", title: networks.title, kind: "Networks" })
+    return menu
+end function
+
+' Search still leads to the networks when they aren't on the home screen
+function networksRowOf(plan as object) as dynamic
+    for each row in plan.everyRow
+        if row.kind = RowKind.NETWORKS then return row
+    end for
+    return invalid
+end function
+
+sub loadNetworks(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    connection = connectionOf(profile)
+
+    answer = networkTilesFor(connection, profile)
+    if hasMovedOn(request) then return
+    if isValid(answer.problem)
+        m.top.browsePage = { visit: request.visit, sort: request.sort, start: 0, problem: answer.problem }
+        return
+    end if
+    look = theme.builtIn()
+    addBackdrops(answer.tiles, connection.server)
+    content = createObject("roSGNode", "ContentNode")
+    fillWithTiles(content, answer.tiles, look.tileSizes[TileShape.HALF_WIDE], connection.server)
+    m.top.browsePage = { visit: request.visit, sort: request.sort, start: 0, count: answer.tiles.count(), filled: answer.tiles.count(), total: answer.tiles.count(), tiles: content }
+end sub
+
+' { tiles }, or { problem }
+function networkTilesFor(connection as object, profile as object) as object
+    plan = planHome(connection, profile)
+    if isValid(plan.problem) then return { problem: plan.problem }
+    row = networksRowOf(plan)
+    if not isValid(row) then return { tiles: [] }
+    answers = getAll(connection, row.paths)
+    problem = problemWithAll(answers)
+    if isValid(problem) then return { problem: problem }
+    return { tiles: browse.networkTiles(row.networks, answers) }
+end function
+
+' A problem when none of the requests was answered. One that fails by itself only leaves its network out
+function problemWithAll(answers as object) as dynamic
+    if answers.count() = 0 then return invalid
+    hasEnded = true
+    for each answer in answers
+        if answer.status = 200 then return invalid
+        if answer.status <> 401 then hasEnded = false
+    end for
+    if hasEnded then return SignInProblem.ENDED
+    return SignInProblem.UNREACHABLE
+end function
+
+function noLibraries() as object
+    content = createObject("roSGNode", "ContentNode")
+    title = tr("Nothing to watch yet")
+    addTiles(content, title, TileShape.WIDE, [media.rowTile(title, invalid), media.messageTile(tr("This account can't see any libraries. Ask whoever looks after the server."))], "")
+    return content
+end function
+
+' Asks for several rows at once, and gives back the ones worth showing.
+function loadRows(connection as object, rows as object, first as integer, last as integer, options as object, bannerPath = "" as string) as object
+    paths = []
+    for i = first to min(last, rows.count()) - 1
+        paths.append(rows[i].paths)
+    end for
+    if bannerPath <> "" then paths.push(bannerPath)
+    answers = getAll(connection, paths)
+
+    content = createObject("roSGNode", "ContentNode")
+    for i = first to min(last, rows.count()) - 1
+        rowAnswers = []
+        while rowAnswers.count() < rows[i].paths.count()
+            rowAnswers.push(answers.shift())
+        end while
+        addRow(content, rows[i], rowAnswers, options, connection.server)
+    end for
+    if bannerPath = "" then return { rows: content }
+    return { rows: content, banner: bannerContent(home.bannerSlides(answers.shift(), options), connection.server) }
+end function
+
+sub addRow(content as object, row as object, answers as object, options as object, server as string)
+    tiles = home.tilesFor(row, answers, options)
+    if tiles.count() = 0
+        message = messageFor(row, answers)
+        if message = "" then return
+        tiles.push(media.messageTile(message))
+    end if
+
+    if row.kind <> RowKind.CONTINUE then tiles.unshift(media.rowTile(row.title, row.opens))
+    for each tile in tiles
+        tile.roomBelow = RoomBelow.GAP
+    end for
+    addTiles(content, row.title, row.shape, tiles, server)
+end sub
+
+' What an empty row says instead of vanishing, or nothing if it should vanish
+function messageFor(row as object, answers as object) as string
+    for each answer in answers
+        if answer.status <> 200 then return tr("This row didn't load.")
+    end for
+    ' Always there, because the banner leaves room for this row
+    if row.kind = RowKind.CONTINUE then return tr("Start something, and it will wait for you here.")
+    return ""
+end function
+
+function bannerContent(slides as object, server as string) as object
+    content = createObject("roSGNode", "ContentNode")
+    for each slide in slides
+        slide.hdPosterUrl = api.pictureUrl(server, slide.picture, theme.builtIn().bannerPicture)
+        slide.delete("picture")
+        content.createChild("ContentNode").update(slide, true)
+    end for
+    return content
+end function

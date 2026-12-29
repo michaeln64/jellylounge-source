@@ -1,0 +1,29 @@
+import "pkg:/source/isValid.bs"
+
+' For lists that say when the pictures on their first screen are there, with an arePicturesIn field. Each of those tiles carries the
+' same counter, and takes one off once its picture has loaded or failed.
+
+sub awaitPictures(tiles as object)
+    m.top.arePicturesIn = false
+    if isValid(m.arrivals) then m.arrivals.unobserveField("missing")
+    m.arrivals = createObject("roSGNode", "ContentNode")
+    m.arrivals.addField("missing", "integer", false)
+    awaited = []
+    for each tile in tiles
+        if tile.hdPosterUrl <> "" then awaited.push(tile)
+    end for
+    m.arrivals.missing = awaited.count()
+    if awaited.count() = 0
+        m.top.arePicturesIn = true
+        return
+    end if
+    m.arrivals.observeField("missing", "onArrival")
+    for each tile in awaited
+        tile.addField("arrivals", "node", false)
+        tile.arrivals = m.arrivals
+    end for
+end sub
+
+sub onArrival()
+    if m.arrivals.missing <= 0 and not m.top.arePicturesIn then m.top.arePicturesIn = true
+end sub

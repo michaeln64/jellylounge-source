@@ -1,0 +1,123 @@
+import "pkg:/components/shared/holding.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/text.bs"
+
+' A show can have a hundred seasons, so a held arrow goes on
+const FIRST_STEP = 0.45
+const NEXT_STEPS = 0.14
+
+sub init()
+    m.strip = m.top.findNode("strip")
+    m.audioGuide = createObject("roAudioGuide")
+    m.index = 0
+    watchForHold("pressed", "held")
+    m.top.observeField("focusedChild", "onFocusChange")
+    m.again = m.top.findNode("again")
+    m.again.observeField("fire", "onHeldArrow")
+    m.direction = 0
+end sub
+
+sub onButtonsChange()
+    m.strip.removeChildrenIndex(m.strip.getChildCount(), 0)
+    m.buttons = m.top.buttons
+    left = 0
+    for each button in m.buttons
+        node = m.strip.createChild(m.top.kind)
+        node.button = button
+        node.translation = [left, 0]
+        left += node.width + m.top.gap
+        if node.hasField("isIn") then node.observeField("isIn", "checkPictures")
+    end for
+    checkPictures()
+    if m.index >= m.buttons.count() then m.index = 0
+    draw()
+end sub
+
+sub checkPictures()
+    areIn = true
+    for each node in m.strip.getChildren(-1, 0)
+        if node.hasField("isIn") and not node.isIn then areIn = false
+    end for
+    m.top.arePicturesIn = areIn
+end sub
+
+sub draw()
+    if not isValid(m.buttons) or m.buttons.count() = 0 then return
+    m.top.focusedId = m.buttons[m.index].id
+    for i = 0 to m.buttons.count() - 1
+        node = m.strip.getChild(i)
+        node.isChosen = m.buttons[i].id = m.top.chosen
+        node.isFocused = m.top.hasFocus() and i = m.index
+    end for
+    slideIntoView()
+end sub
+
+sub slideIntoView()
+    button = m.strip.getChild(m.index)
+    left = button.translation[0]
+    offset = m.strip.translation[0]
+    if left + offset < 0 then offset = -left
+    if left + button.width + offset > m.top.room then offset = m.top.room - left - button.width
+    m.strip.translation = [offset, 0]
+end sub
+
+' Moves to a button by its id, without taking the focus from elsewhere
+sub focusOn(id as string)
+    for i = 0 to m.buttons.count() - 1
+        if m.buttons[i].id = id then m.index = i
+    end for
+    draw()
+end sub
+
+sub onFocusChange()
+    draw()
+    if not m.top.hasFocus() then m.again.control = "stop"
+    if m.top.hasFocus() then speak()
+end sub
+
+sub speak()
+    button = m.buttons[m.index]
+    words = `${button.title} ${button.note ?? ""}`.trim()
+    if button.id = m.top.chosen then words = theme.fillIn(tr("{0}, selected"), words)
+    if button.isWatched = true then words = theme.fillIn(tr("{0}, watched"), words)
+    m.audioGuide.say(words, true, true)
+end sub
+
+function move(direction as integer) as boolean
+    target = m.index + direction
+    if direction = 0 or target < 0 or target >= m.buttons.count() then return false
+    m.index = target
+    draw()
+    speak()
+    return true
+end function
+
+sub onHeldArrow()
+    if not m.top.hasFocus() or not move(m.direction) then return
+    m.again.duration = NEXT_STEPS
+    m.again.control = "start"
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    m.again.control = "stop"
+    if takeOk(key, press) then return true
+    if not press then return false
+    if key = "OK"
+        if m.top.isPaused then return true
+        id = m.buttons[m.index].id
+        if m.top.canHold
+            waitForRelease(id)
+        else
+            m.top.pressed = id
+        end if
+        return true
+    end if
+
+    m.direction = 0
+    if key = "left" then m.direction = -1
+    if key = "right" then m.direction = 1
+    if not move(m.direction) then return false
+    m.again.duration = FIRST_STEP
+    m.again.control = "start"
+    return true
+end function

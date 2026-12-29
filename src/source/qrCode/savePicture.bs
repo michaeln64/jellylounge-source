@@ -1,0 +1,29 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/qrCode/encode.bs"
+
+namespace qrCode
+
+    ' Phones need this many light squares around the code to find it
+    const BORDER = 4
+
+    ' Draws the code as large as fits in the width given and saves it. The dark squares are white and the rest is
+    ' clear, so the page chooses both colours. Gives an empty path if the text is too long for a code.
+    function savePicture(text as string, width as integer, path as string) as string
+        rows = qrCode.encode(text)
+        if not isValid(rows) then return ""
+
+        square = width \ (rows.count() + 2 * qrCode.BORDER)
+        side = square * (rows.count() + 2 * qrCode.BORDER)
+        picture = createObject("roBitmap", { width: side, height: side, alphaEnable: true })
+        picture.clear(&h00000000)
+        for y = 0 to rows.count() - 1
+            for x = 0 to rows.count() - 1
+                if rows[y][x] then picture.drawRect((x + qrCode.BORDER) * square, (y + qrCode.BORDER) * square, square, square, &hFFFFFFFF)
+            end for
+        end for
+        picture.finish()
+        picture.getPng(0, 0, side, side).writeFile(path)
+        return path
+    end function
+
+end namespace

@@ -1,0 +1,16 @@
+namespace playback
+
+    ' Jellyfin counts time in ticks, ten million to the second. A film's worth doesn't fit in
+    ' Roku's 32-bit integers, so ticks stay in doubles and the rest of the app uses seconds.
+    const TICKS_PER_SECOND = 10000000#
+
+    function ticksToSeconds(ticks as double) as integer
+        return int(ticks / playback.TICKS_PER_SECOND)
+    end function
+
+    ' For sending to the server, which refuses a number written as 2.4E+10
+    function secondsToTicks(seconds as integer) as longinteger
+        return seconds * 10000000&
+    end function
+
+end namespace

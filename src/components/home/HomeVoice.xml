@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hears what somebody says into the remote's microphone while no keyboard is on screen, and gives the words. -->
+<component name="HomeVoice" extends="Group">
+  <script type="text/brighterscript" uri="HomeVoice.bs" />
+  <interface>
+    <field id="isListening" type="boolean" onChange="onListeningChange" />
+    <field id="said" type="string" alwaysNotify="true" />
+  </interface>
+  <children>
+    <VoiceTextEditBox id="box" width="400" maxTextLength="100" />
+    <Timer id="pause" duration="0.6" />
+  </children>
+</component>

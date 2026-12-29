@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The next episode, along the foot of the screen: over the film once the credits start, and on a page of its own after it.
+     It starts by itself unless the Roku is set not to do that. -->
+<component name="UpNext" extends="Group">
+  <script type="text/brighterscript" uri="UpNext.bs" />
+  <interface>
+    <!-- { title, number, length, overview, picture }. Set as soon as it's known, so the picture is there in time -->
+    <field id="episode" type="assocarray" onChange="onEpisodeChange" />
+    <!-- Both set before it shows. The film can also end while it does -->
+    <field id="isCounting" type="boolean" />
+    <field id="isOver" type="boolean" onChange="onOverChange" />
+    <!-- "play" or "back" -->
+    <field id="pressed" type="string" alwaysNotify="true" />
+  </interface>
+  <children>
+    <!-- Together, so they can fade in as one -->
+    <Group id="all">
+      <PageGlow id="page" visible="false" />
+      <Group id="shade" opacity="0.96">
+        <Poster id="fade" uri="pkg:/images/fade-down.png" width="1920" height="370" translation="[0, 440]" />
+        <Rectangle id="foot" width="1920" height="270" translation="[0, 810]" />
+      </Group>
+      <MaskGroup id="frame" maskUri="pkg:/images/rounded-416x234.png">
+        <Poster id="picture" loadDisplayMode="scaleToZoom" />
+      </MaskGroup>
+      <Label id="facts" />
+      <Label id="name" width="960" />
+      <Label id="overview" width="900" wrap="true" maxLines="3" />
+      <Group id="buttons" />
+    </Group>
+    <Timer id="tick" duration="1" repeat="true" />
+    <Animation id="arrive" duration="0.35" easeFunction="linear">
+      <FloatFieldInterpolator key="[0, 1]" keyValue="[0, 1]" fieldToInterp="all.opacity" />
+    </Animation>
+  </children>
+</component>

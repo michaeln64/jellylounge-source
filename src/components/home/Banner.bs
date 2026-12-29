@@ -1,0 +1,150 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/facts.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const INFO_BOTTOM = 712
+const LONG_TITLE = 26
+
+sub init()
+    look = theme.builtIn()
+    for each id in ["backdrop", "info", "studio", "title", "facts", "overview", "focusBar", "wait", "words", "leave", "leaveFrom", "arrive"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.sizes = look.textSizes
+    m.audioGuide = createObject("roAudioGuide")
+    m.index = 0
+
+    m.focusBar.color = look.colors.highlight
+    theme.styleText(m.title, look.textSizes.display, look.colors.text, Weight.LIGHT)
+    ' Its size changes with the words, so this one isn't shared
+    m.title.font = theme.fontOf(look.textSizes.display, Weight.LIGHT)
+    theme.styleText(m.overview, look.textSizes.body, look.colors.softText)
+    m.info.translation = [look.margins.side, INFO_BOTTOM]
+
+    m.wait.observeField("fire", "showNext")
+    m.leave.observeField("state", "onLeft")
+    m.top.observeField("focusedChild", "onFocusChange")
+end sub
+
+sub onContentChange()
+    if not hasSlides()
+        clear()
+        return
+    end if
+    if not m.top.isHeld
+        showSlide(0)
+        return
+    end if
+    m.index = 0
+    m.backdrop.isHeld = true
+    m.backdrop.uri = m.top.content.getChild(0).hdPosterUrl
+    writeWords()
+end sub
+
+' Which titles are allowed here can change while the page is open, and then there may be none left
+sub clear()
+    m.wait.control = "stop"
+    m.leave.control = "stop"
+    m.arrive.control = "stop"
+    m.info.opacity = 0
+    m.backdrop.uri = ""
+end sub
+
+function hasSlides() as boolean
+    return isValid(m.top.content) and m.top.content.getChildCount() > 0
+end function
+
+sub onHeldChange()
+    if m.top.isHeld or not hasSlides() then return
+    m.backdrop.isHeld = false
+    m.arrive.control = "start"
+    restartWait()
+end sub
+
+sub showNext()
+    showSlide(m.index + 1)
+end sub
+
+sub showSlide(index as integer)
+    if not hasSlides() then return
+    count = m.top.content.getChildCount()
+    m.index = (index + count) mod count
+    m.backdrop.uri = m.top.content.getChild(m.index).hdPosterUrl
+    m.arrive.control = "stop"
+    m.leaveFrom.keyValue = [m.info.opacity, 0]
+    m.leave.control = "start"
+    restartWait()
+end sub
+
+' The words change while nobody can see them
+sub onLeft()
+    if m.leave.state <> "stopped" or not hasSlides() then return
+    writeWords()
+    m.arrive.control = "start"
+end sub
+
+sub writeWords()
+    slide = m.top.content.getChild(m.index)
+    m.title.font.size = m.sizes.display
+    if len(slide.title) > LONG_TITLE then m.title.font.size = m.sizes.title
+    theme.write(m.title, theme.capitals(slide.title))
+    m.facts.facts = slide.facts
+    theme.write(m.overview, slide.overview)
+    m.studio.studio = slide.studio
+    placeFocusBar()
+end sub
+
+sub restartWait()
+    m.wait.control = "stop"
+    if m.top.isPaused or m.top.hasFocus() or not isValid(m.top.content) or m.top.content.getChildCount() < 2 then return
+    if createObject("roDeviceInfo").isAudioGuideEnabled() then return
+    m.wait.duration = m.top.seconds
+    m.wait.control = "start"
+end sub
+
+sub onFocusChange()
+    m.focusBar.visible = m.top.hasFocus()
+    placeFocusBar()
+    restartWait()
+    if m.top.hasFocus() then speak()
+end sub
+
+sub placeFocusBar()
+    height = m.info.boundingRect().height
+    m.focusBar.update({ height: height, translation: [m.info.translation[0] - 24, INFO_BOTTOM - height] })
+end sub
+
+sub speak()
+    if not hasSlides() then return
+    slide = m.top.content.getChild(m.index)
+    m.audioGuide.say(`${slide.title}. ${media.spoken(slide.facts)}. ${slide.overview}`, true, true)
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+    if not hasSlides() then return false
+    if key = "OK"
+        m.top.pressed = m.top.content.getChild(m.index)
+        return true
+    end if
+    ' With one title there's nothing to turn to, and the words would fade out and in again
+    if (key = "left" or key = "right") and m.top.content.getChildCount() < 2 then return false
+    if key = "left"
+        showSlide(m.index - 1)
+    else if key = "right"
+        showSlide(m.index + 1)
+    else
+        return false
+    end if
+    speak()
+    return true
+end function
+
+sub onAwayChange()
+    ' They go up with the rows, and are gone before they reach the top
+    m.words.translation = [0, -m.top.distance * m.top.away]
+    left = 1 - m.top.away * 1.6
+    if left < 0 then left = 0
+    m.words.opacity = left
+end sub

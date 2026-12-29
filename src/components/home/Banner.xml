@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The big picture behind the first row, with a title that changes every few seconds. -->
+<component name="Banner" extends="Group">
+  <script type="text/brighterscript" uri="Banner.bs" />
+  <interface>
+    <field id="content" type="node" onChange="onContentChange" />
+    <!-- On until the page is ready to show it -->
+    <field id="isHeld" type="boolean" value="true" onChange="onHeldChange" />
+    <field id="isIn" type="boolean" alias="backdrop.isIn" />
+    <field id="seconds" type="float" value="9" />
+    <!-- How far the rows have moved over it, from 0 to 1 -->
+    <field id="away" type="float" alias="backdrop.veil" onChange="onAwayChange" />
+    <!-- How many pixels that is -->
+    <field id="distance" type="float" />
+    <!-- Out of sight, so it needn't turn -->
+    <field id="isPaused" type="boolean" onChange="restartWait" />
+    <!-- The title somebody pressed OK on -->
+    <field id="pressed" type="node" alwaysNotify="true" />
+    <!-- Set when a key reaches the page, and when the rows start or stop moving, so it never turns while somebody is choosing -->
+    <field id="wasTouched" type="boolean" alwaysNotify="true" onChange="restartWait" />
+  </interface>
+  <children>
+    <Backdrop id="backdrop" size="[1632, 918]" />
+    <Group id="words">
+      <LayoutGroup id="info" vertAlignment="bottom" itemSpacings="[20, 16, 20]" opacity="0">
+        <StudioLabel id="studio" />
+        <Label id="title" width="900" wrap="true" maxLines="2" />
+        <FactsLine id="facts" />
+        <Label id="overview" width="760" wrap="true" maxLines="2" lineSpacing="6" />
+      </LayoutGroup>
+      <Rectangle id="focusBar" width="6" visible="false" />
+    </Group>
+    <Timer id="wait" />
+    <Animation id="leave" duration="0.2" easeFunction="linear">
+      <FloatFieldInterpolator id="leaveFrom" key="[0, 1]" fieldToInterp="info.opacity" />
+    </Animation>
+    <Animation id="arrive" duration="0.45" easeFunction="linear">
+      <FloatFieldInterpolator key="[0, 1]" keyValue="[0, 1]" fieldToInterp="info.opacity" />
+    </Animation>
+  </children>
+</component>

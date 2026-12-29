@@ -1,0 +1,33 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const ICON_SIZE = 140
+const WIDTH = 692
+' Always room for this many lines, so that nothing above them moves when the words change
+const LINES = 3
+
+sub init()
+    m.look = theme.builtIn()
+    m.icon = m.top.findNode("icon")
+    m.title = m.top.findNode("title")
+    m.words = m.top.findNode("words")
+    m.icon.update({ width: ICON_SIZE, height: ICON_SIZE, blendColor: m.look.colors.accent })
+    theme.styleText(m.title, m.look.textSizes.display, m.look.colors.text, Weight.LIGHT)
+    ' Its size changes with the words, so this one isn't shared
+    m.title.font = theme.fontOf(m.look.textSizes.display, Weight.LIGHT)
+    theme.styleText(m.words, m.look.textSizes.body, m.look.colors.softText)
+    m.words.height = LINES * (m.look.textSizes.body * 1.2 + m.words.lineSpacing)
+    m.top.update({ vertAlignment: "bottom", itemSpacings: [36, 20], translation: [1132, 1000] })
+end sub
+
+sub onAboutChange()
+    about = m.top.about
+    m.icon.uri = `pkg:/images/icon-${about.icon}.png`
+    ' Measured on one line first, as long names look better in smaller letters than on two lines
+    m.title.width = 0
+    m.title.font.size = m.look.textSizes.display
+    theme.write(m.title, theme.capitals(about.title))
+    if m.title.boundingRect().width > WIDTH then m.title.font.size = m.look.textSizes.title
+    m.title.width = WIDTH
+    theme.write(m.words, about.words)
+end sub

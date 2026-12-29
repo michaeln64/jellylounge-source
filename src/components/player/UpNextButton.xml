@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- { id, title, icon }. The one with an icon is white. All are as wide as each other, as they're in a column. -->
+<component name="UpNextButton" extends="RowButton">
+  <script type="text/brighterscript" uri="UpNextButton.bs" />
+  <children>
+    <Poster id="back" uri="pkg:/images/pill-72.9.png" height="72" />
+    <Poster id="ring" uri="pkg:/images/pill-ring.9.png" height="82" translation="[-5, -5]" visible="false" />
+    <Poster id="icon" width="28" height="28" visible="false" />
+    <Label id="label" height="72" vertAlign="center" />
+  </children>
+</component>

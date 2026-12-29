@@ -1,0 +1,35 @@
+namespace keyboards
+
+    ' Gives one of Roku's keyboards the look of the pages
+    sub paint(keyboard as object, look as object)
+        palette = createObject("roSGNode", "RSGPalette")
+        palette.colors = {
+            KeyboardColor: look.colors.glass,
+            InputFieldColor: look.colors.glass,
+            FocusColor: look.colors.highlight,
+            FocusItemColor: look.colors.textOnHighlight,
+            PrimaryTextColor: look.colors.text,
+            SecondaryTextColor: look.colors.softText,
+            SecondaryItemColor: look.colors.glass
+        }
+        keyboard.palette = palette
+    end sub
+
+    ' Letters can come from the Roku phone app or a real keyboard while the focus is somewhere else on the page. They go to the
+    ' keyboard on the page all the same, and so does the focus. False for any other key
+    function takeKey(keyboard as object, key as string) as boolean
+        words = keyboard.text
+        if left(key, 4) = "Lit_"
+            words += key.mid(4)
+        else if lcase(key) = "backspace" and words <> ""
+            words = left(words, len(words) - 1)
+        else
+            return false
+        end if
+        keyboard.text = words
+        keyboard.textEditBox.cursorPosition = len(words)
+        keyboard.setFocus(true)
+        return true
+    end function
+
+end namespace

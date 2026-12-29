@@ -1,0 +1,152 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/text.bs"
+
+' The name or logo at the top, the words under it, and "Read more"
+
+' "Read more" goes under the words: above the credits when there are any, and otherwise on the last line
+const MORE_HEIGHT = 40
+const MORE_GAP = 20
+' Where the end of an open text stops
+const READ_BOTTOM = 980
+const LONG_NAME = 26
+' Under each line at the top of the page
+const ROOM_UNDER = { name: 20, logo: 28, subtitle: 14, facts: 24, overview: 18, credits: 0 }
+
+' Roku only says whether the words fit once it has drawn them
+sub onWordsDrawn()
+    if not m.isOpen then showMore(m.overview.isTextEllipsized)
+end sub
+
+sub showMore(isNeeded as boolean)
+    m.more.visible = isNeeded
+    title = tr("Read more")
+    if m.isOpen then title = tr("Show less")
+    m.more.buttons = [{ id: "more", title: title }]
+    placeWords()
+    ' On a page with no buttons and no rows, this is the first thing that can take the focus
+    if isWaitingForFocus() then focusFirst()
+end sub
+
+' The top of the page stays where it is when the words open, and everything under them moves down
+sub placeWords()
+    left = m.info.translation[0]
+    foot = m.bottom + m.grown
+    ' The words are the last line but one, with the credits under them
+    under = 0
+    if isValid(m.credits.getParent()) then under = m.credits.boundingRect().height + MORE_GAP
+    m.more.translation = [left, foot - under - MORE_HEIGHT]
+    if under > 0 and isValid(m.overview.getParent())
+        gaps = m.info.itemSpacings
+        gaps[gaps.count() - 2] = ROOM_UNDER.overview
+        if m.more.visible then gaps[gaps.count() - 2] = MORE_GAP + MORE_HEIGHT + MORE_GAP
+        m.info.itemSpacings = gaps
+    else if m.more.visible
+        foot -= MORE_HEIGHT + MORE_GAP
+    end if
+    m.info.translation = [left, foot]
+    placeButtons()
+    placeRows()
+end sub
+
+sub onMorePressed()
+    before = m.overview.boundingRect().height
+    m.isOpen = not m.isOpen
+    if m.isOpen
+        m.shortLines = m.overview.maxLines
+        m.overview.maxLines = 0
+        m.grown = m.overview.boundingRect().height - before
+    else
+        m.overview.maxLines = m.shortLines
+        m.grown = 0
+    end if
+    m.read = 0
+    m.scroll.control = "stop"
+    m.above.translation = [0, 0]
+    ' Words somebody has just closed don't fit, even if Roku hasn't drawn them yet. Hiding the button would lose the focus
+    showMore(m.isOpen or m.more.hasFocus())
+end sub
+
+' A long text is read a few lines at a time. False once there's no more of it in that direction
+function readOn(by as integer) as boolean
+    furthest = m.bottom + m.grown - READ_BOTTOM
+    if m.actions.visible then furthest += ACTIONS_HEIGHT
+    if furthest < 0 then furthest = 0
+    target = m.read + by
+    if target > furthest then target = furthest
+    if target < 0 then target = 0
+    if target = m.read then return false
+
+    m.read = target
+    m.scrollWords.keyValue = [m.above.translation, [0, -target]]
+    m.scrollRows.keyValue = [m.rows.lowTop, lowTop()]
+    m.scroll.control = "start"
+    return true
+end function
+
+sub showInfo(info as object)
+    m.showName = info.name
+    theme.write(m.name, theme.capitals(info.name))
+    m.name.font.size = m.look.textSizes.display
+    if len(info.name) > LONG_NAME then m.name.font.size = m.look.textSizes.title
+    m.logo.uri = info.logoUri ?? ""
+    m.backdrop.uri = info.backdropUri ?? ""
+    m.photo.uri = info.photoUri ?? ""
+
+    ' An empty line would still take up room, so only the ones with words are in the group
+    m.info.removeChildren(m.info.getChildren(-1, 0))
+    m.info.appendChild(m.name)
+    theme.write(m.subtitle, info.subtitle)
+    m.facts.facts = info.facts
+    theme.write(m.overview, info.overview)
+    m.credits.credits = info.credits
+    gaps = [ROOM_UNDER.name]
+    for each line in ["subtitle", "facts", "overview", "credits"]
+        isEmpty = m[line].text = ""
+        ' These two aren't labels, and leave out what this Roku can't write, so only they know whether anything is left to show
+        if line = "facts" or line = "credits" then isEmpty = m[line].getChildCount() = 0
+        if not isEmpty
+            m.info.appendChild(m[line])
+            gaps.push(ROOM_UNDER[line])
+        end if
+    end for
+    m.info.itemSpacings = gaps
+    placeWords()
+    if m.logo.loadStatus = "ready" then onLogoLoaded()
+end sub
+
+sub onLogoLoaded()
+    placeLogo()
+    onPartIn()
+end sub
+
+sub placeLogo()
+    if m.isLogoLate or m.logo.loadStatus <> "ready" or m.logo.uri = "" or not isValid(m.name.getParent()) then return
+    m.logo.update({ width: m.logo.bitmapWidth, height: m.logo.bitmapHeight })
+    if not m.name.getParent().isSameNode(m.info) then return
+    m.info.replaceChild(m.logo, 0)
+    gaps = m.info.itemSpacings
+    gaps[0] = ROOM_UNDER.logo
+    m.info.itemSpacings = gaps
+end sub
+
+' Star has more about the episode with the focus, as OK plays it and there's only room for its first words
+sub nameStar()
+    if not m.top.isInFocusChain() then return
+    words = tr("Home")
+    if isValid(episodeToRead()) then words = tr("Read more")
+    if m.starHint.words <> words then m.starHint.words = words
+end sub
+
+function episodeToRead() as dynamic
+    place = m.rows.rowItemFocused
+    if not m.rows.isInFocusChain() or place.count() <> 2 then return invalid
+    tile = m.rows.content?.getChild(place[0])?.getChild(place[1])
+    if isValid(tile) and tile.plays = true and isText(tile.overview) and tile.overview <> "" then return tile
+    return invalid
+end function
+
+sub readMore(episode as object)
+    panel = createObject("roSGNode", "StoryPanel")
+    panel.episode = { title: episode.title, caption: episode.caption, overview: episode.overview }
+    m.top.getScene()@.showPopUp(panel)
+end sub

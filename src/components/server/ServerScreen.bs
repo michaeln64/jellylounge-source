@@ -1,0 +1,167 @@
+import "pkg:/source/api/address.bs"
+import "pkg:/source/api/serverAnswer.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/text.bs"
+
+const SAVED_SERVER = "saved:"
+
+const WORDS_WIDTH = 1000
+const KEYBOARD_PLACE = [1252, 150]
+
+sub init()
+    m.typing = m.top.findNode("typing")
+    m.typing.translation = KEYBOARD_PLACE
+    m.typing.observeField("typed", "onTyped")
+    m.heading.width = WORDS_WIDTH
+    m.words.width = WORDS_WIDTH
+end sub
+
+sub onDetailsChange()
+    m.typed = ""
+    m.top.serverTask.observeField("foundServer", "onFoundServer")
+    m.typing.question = { kind: "address", text: "", button: tr("Connect") }
+    showStart()
+end sub
+
+' AddressScreen puts its own showStart, useServer and onButtonPressed in place of the ones here
+sub showStart()
+    words = tr("Type the address you use to open Jellyfin in a web browser. For example jellyfin.example.com, or 192.168.1.20:8096.")
+    servers = savedServers()
+    if servers.count() > 0
+        words = tr("Choose a server this Roku already uses, or type the address of another one. For security, everyone signs in for themselves, so check that it's the server you want.")
+    end if
+    show(tr("Connect to your Jellyfin server"), words, servers)
+    if m.top.isInFocusChain() then focusFirst()
+end sub
+
+function hasButtons() as boolean
+    return isValid(m.buttonList.buttons) and m.buttonList.buttons.count() > 0
+end function
+
+sub onFocusedChildChange()
+    if m.top.hasFocus() then focusFirst()
+end sub
+
+sub focusFirst()
+    if hasButtons()
+        m.buttonList.setFocus(true)
+    else
+        m.typing.setFocus(true)
+    end if
+end sub
+
+' Roku listens for one keyboard at a time, and the keyboard here only stops listening when its panel is hidden
+sub onVisibleChange()
+    setBusy(false)
+    m.typing.visible = m.top.visible
+end sub
+
+sub onBusyChange()
+    m.buttonList.isPaused = m.top.isBusy
+    m.typing.isPaused = m.top.isBusy
+end sub
+
+function savedServers() as object
+    buttons = []
+    added = {}
+    for each profile in m.top.serverTask.profiles
+        ' One server can have two addresses
+        server = profile.serverId
+        if server = "" then server = profile.server
+        if not isValid(added[server])
+            added[server] = true
+            buttons.push({ id: SAVED_SERVER + profile.id, title: profile.serverName })
+        end if
+    end for
+    return buttons
+end function
+
+sub onButtonPressed(event as object)
+    button = event.getData()
+    if button = "retry"
+        search()
+    else if button = "anyway"
+        useServer()
+    else if button = "back"
+        showStart()
+    else
+        findAgain(mid(button, len(SAVED_SERVER) + 1))
+    end if
+end sub
+
+sub onTyped(event as object)
+    m.typed = event.getData()
+    m.profileId = ""
+    search()
+end sub
+
+' A server somebody already uses, at whichever of its addresses answers
+sub findAgain(profileId as string)
+    for each profile in m.top.serverTask.profiles
+        if profile.id = profileId then m.typed = profile.serverInUse
+    end for
+    m.profileId = profileId
+    search()
+end sub
+
+sub search()
+    setBusy(true)
+    ask("findServer", { typed: m.typed, profileId: m.profileId })
+end sub
+
+sub onFoundServer(event as object)
+    if not isForThisVisit(event.getData()) then return
+    setBusy(false)
+    m.found = event.getData()
+
+    if m.found.problem <> ServerProblem.NONE
+        buttons = [{ id: "retry", title: tr("Try again") }]
+        if m.found.problem = ServerProblem.BAD_ADDRESS then buttons = []
+        show(tr("Couldn't connect"), explain(m.found), buttons)
+    else if address.isEncrypted(m.found.address) or address.isAtHome(m.found.address)
+        useServer()
+    else
+        warnNotEncrypted()
+    end if
+end sub
+
+sub useServer()
+    openScreen("SignInScreen", { server: m.found })
+end sub
+
+function explain(found as object) as string
+    if found.problem = ServerProblem.BAD_ADDRESS
+        return tr("That doesn't look like a server address. It should look like jellyfin.example.com or 192.168.1.20:8096.")
+    else if found.problem = ServerProblem.BAD_CERTIFICATE
+        return theme.fillIn(tr("This Roku doesn't trust the security certificate at {0}, so it stopped before sending anything. Whoever looks after the server needs to fix the certificate."), found.address)
+    else if found.problem = ServerProblem.MOVED and found.address = ""
+        return theme.fillIn(tr("{0} sends visitors on to a different address. Enter the address Jellyfin itself uses."), found.typed)
+    else if found.problem = ServerProblem.MOVED
+        return theme.fillIn(tr("{0} sends visitors on to {1}. If you know that address, enter it instead."), found.typed, found.address)
+    else if found.problem = ServerProblem.NOT_JELLYFIN
+        return theme.fillIn(tr("Something answered at {0}, but it isn't a Jellyfin server. Check the address and the port number."), found.typed)
+    else if found.problem = ServerProblem.NOT_READY
+        return tr("The server is still starting, or hasn't been set up yet. Try again in a minute.")
+    else if found.problem = ServerProblem.TOO_OLD
+        return theme.fillIn(tr("The server runs Jellyfin {0}. This app needs {1} or newer."), found.version, `${api.OLDEST_MAJOR}.${api.OLDEST_MINOR}`)
+    end if
+    return theme.fillIn(tr("Nothing answered at {0}. Check the address, and that the server is on and can be reached from this network."), found.typed)
+end function
+
+sub warnNotEncrypted()
+    warning = theme.fillIn(tr("Anyone between this Roku and {0} could read your password and see what you watch. An address that starts with https is safer."), m.found.address)
+    show(tr("This connection isn't encrypted"), warning, [{ id: "back", title: tr("Go back") }, { id: "anyway", title: tr("Use it anyway") }])
+    m.buttonList.setFocus(true)
+end sub
+
+function onKeyEvent(key as string, isPressed as boolean) as boolean
+    if not isPressed then return false
+    if key = "right" and m.buttonList.hasFocus() and m.typing.visible
+        m.typing.setFocus(true)
+    else if key = "left" and m.typing.isInFocusChain() and hasButtons()
+        m.buttonList.setFocus(true)
+    else
+        return m.typing.visible and m.typing@.takeKey(key)
+    end if
+    return true
+end function

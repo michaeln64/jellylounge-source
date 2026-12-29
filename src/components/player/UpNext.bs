@@ -1,0 +1,127 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const COUNT_FROM = 10
+const PICTURE_TOP = 782
+const BUTTON_WIDTH = 280
+const BUTTON_STEP = 90
+
+sub init()
+    look = theme.builtIn()
+    for each id in ["page", "shade", "fade", "foot", "frame", "picture", "facts", "name", "overview", "buttons", "tick", "arrive"]
+        m[id] = m.top.findNode(id)
+    end for
+    side = look.margins.side
+    size = look.tileSizes.wide
+    left = side + size[0] + 40
+    m.fade.blendColor = look.colors.background
+    m.foot.color = look.colors.background
+    m.frame.update({ translation: [side, PICTURE_TOP], maskSize: size })
+    m.picture.update({ width: size[0], height: size[1], loadWidth: size[0], loadHeight: size[1] })
+    theme.styleText(m.facts, look.textSizes.label, look.colors.lilac, Weight.SEMI_BOLD)
+    theme.styleText(m.name, look.textSizes.title, look.colors.text, Weight.LIGHT)
+    theme.styleText(m.overview, look.textSizes.facts, look.colors.softText)
+    m.facts.translation = [left, PICTURE_TOP]
+    m.name.translation = [left, PICTURE_TOP + 32]
+    m.overview.translation = [left, PICTURE_TOP + 110]
+    ' As low as the picture
+    m.buttons.translation = [1920 - side - BUTTON_WIDTH, PICTURE_TOP + size[1] - BUTTON_STEP - 72]
+    for i = 0 to 1
+        m.buttons.createChild("UpNextButton").translation = [0, i * BUTTON_STEP]
+    end for
+    m.index = 0
+    m.audioGuide = createObject("roAudioGuide")
+    m.tick.observeField("fire", "onTick")
+    m.top.observeField("focusedChild", "onFocusChange")
+    m.top.observeField("visible", "onVisibleChange")
+end sub
+
+sub onEpisodeChange()
+    episode = m.top.episode
+    m.picture.uri = episode.picture
+    known = [tr("Up next")]
+    for each fact in [episode.number, episode.length]
+        if fact <> "" then known.push(fact)
+    end for
+    theme.write(m.facts, known.join("  ·  "))
+    theme.write(m.name, episode.title)
+    theme.write(m.overview, episode.overview)
+end sub
+
+sub onVisibleChange()
+    m.tick.control = "stop"
+    if not m.top.visible then return
+    m.secondsLeft = COUNT_FROM
+    m.index = 0
+    showButtons()
+    m.arrive.control = "start"
+    if m.top.isCounting then m.tick.control = "start"
+end sub
+
+sub onOverChange()
+    m.page.visible = m.top.isOver
+    m.shade.visible = not m.top.isOver
+    if m.top.visible then showButtons()
+end sub
+
+sub showButtons()
+    title = tr("Play")
+    if m.top.isCounting then title = theme.fillIn(tr("Play in {0}"), m.secondsLeft.toStr())
+    other = tr("Watch credits")
+    if m.top.isOver then other = tr("Go back")
+    m.buttons.getChild(0).button = { id: "play", title: title, icon: "play" }
+    m.buttons.getChild(1).button = { id: "back", title: other }
+    draw()
+end sub
+
+sub draw()
+    for i = 0 to 1
+        m.buttons.getChild(i).isFocused = m.top.hasFocus() and i = m.index
+    end for
+end sub
+
+sub onTick()
+    m.secondsLeft--
+    if m.secondsLeft > 0
+        showButtons()
+    else
+        press("play")
+    end if
+end sub
+
+sub press(id as string)
+    m.tick.control = "stop"
+    m.top.pressed = id
+end sub
+
+sub onFocusChange()
+    draw()
+    if not m.top.hasFocus() then return
+    episode = m.top.episode
+    m.audioGuide.say(`${tr("Up next")}. ${episode.number} ${episode.title}. ${episode.overview}`, true, true)
+    sayButton(false)
+end sub
+
+sub sayButton(isAtOnce as boolean)
+    m.audioGuide.say(m.buttons.getChild(m.index).button.title, isAtOnce, true)
+end sub
+
+function onKeyEvent(key as string, isDown as boolean) as boolean
+    if not isDown then return false
+    if key = "OK"
+        press(m.buttons.getChild(m.index).button.id)
+    else if key = "up" or key = "down"
+        target = 0
+        if key = "down" then target = 1
+        if target <> m.index
+            m.index = target
+            draw()
+            sayButton(true)
+        end if
+    else if key = "back" and not m.top.isOver
+        press("back")
+    else
+        return false
+    end if
+    return true
+end function

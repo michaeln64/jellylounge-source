@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a Tile shows at the start of a row: a glass box with the row's name, which opens all of it. -->
+<component name="RowCard" extends="Group">
+  <script type="text/brighterscript" uri="RowCard.bs" />
+  <interface>
+    <field id="size" type="vector2d" onChange="onSizeChange" />
+    <field id="title" type="string" onChange="onTitleChange" />
+    <!-- Empty when there's nothing more to see than the row itself -->
+    <field id="action" type="string" onChange="onActionChange" />
+  </interface>
+  <children>
+    <Poster id="glass" uri="pkg:/images/card.9.png" />
+    <Poster id="edge" uri="pkg:/images/card-edge.9.png" />
+    <Label id="action" />
+    <Label id="title" wrap="true" maxLines="3" lineSpacing="2" />
+    <Label id="dots" text="…" horizAlign="right" />
+  </children>
+</component>

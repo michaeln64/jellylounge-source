@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Finds another address for somebody's server the way ServerScreen finds a new one, and asks before using it. Its details are
+     { profileId, isMain }: with isMain the address takes the place of the one they have, and otherwise it's their second one. -->
+<component name="AddressScreen" extends="ServerScreen">
+  <script type="text/brighterscript" uri="AddressScreen.bs" />
+</component>

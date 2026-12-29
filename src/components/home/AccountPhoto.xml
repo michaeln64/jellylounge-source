@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The photo or initials of whoever is signed in. It can have the focus, and OK then opens their account. -->
+<component name="AccountPhoto" extends="Group">
+  <script type="text/brighterscript" uri="AccountPhoto.bs" />
+  <interface>
+    <field id="size" type="float" onChange="onSizeChange" />
+    <field id="person" type="string" alias="photo.person" />
+    <field id="uris" type="stringarray" alias="photo.uris" />
+    <field id="pressed" type="boolean" alwaysNotify="true" />
+  </interface>
+  <children>
+    <!-- Behind the photo, so only its edge shows -->
+    <Poster id="ring" uri="pkg:/images/circle.png" visible="false" />
+    <RoundPhoto id="photo" />
+  </children>
+</component>

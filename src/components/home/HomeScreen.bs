@@ -1,0 +1,304 @@
+import "pkg:/components/shared/dialogs.bs"
+import "pkg:/components/shared/markTile.bs"
+import "pkg:/components/shared/openTile.bs"
+import "pkg:/source/api/signInProblem.bs"
+import "pkg:/source/home/refresh.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+' So low that only the first row shows, and the next one is just past the foot of the screen
+const ROWS_UNDER_BANNER = 792
+' The same as HIGH_TOP in TileRows.bs
+const ROWS_AT_TOP = 150
+' As tall as the two lines beside it, and as the first of them once the rows are close under it
+const PHOTO_SIZE = 80
+const SMALL_PHOTO = 52
+const PHOTO_GAP = 26
+
+sub init()
+    look = theme.builtIn()
+    m.margins = look.margins
+    m.banner = m.top.findNode("banner")
+    m.rows = m.top.findNode("rows")
+    m.serverName = m.top.findNode("serverName")
+    m.hasEverything = false
+    m.isRefreshing = false
+    m.seenChanges = 0
+
+    theme.styleText(m.serverName, look.textSizes.heading, look.colors.text, Weight.SEMI_BOLD)
+    m.serverName.translation = [look.margins.side, look.margins.top]
+    m.starHint = m.top.findNode("starHint")
+    m.starHint.update({ words: tr("Search"), replayWords: tr("Switch user") })
+    m.photo = m.top.findNode("photo")
+    m.photo.size = PHOTO_SIZE
+    m.photo.observeField("pressed", "onPhoto")
+    placePhoto(0)
+
+    m.rows.observeField("away", "onRowMove")
+    m.rows.observeField("pressedTile", "onPressed")
+    m.rows.observeField("heldTile", "onHeldTile")
+    m.banner.observeField("pressed", "onPressed")
+    m.entrance = m.top.findNode("entrance")
+    m.entrance.observeField("isOpen", "onEntrance")
+    m.entrance.observeField("isSettled", "onSettled")
+    m.banner.observeField("isIn", "onPartIn")
+    m.rows.observeField("arePicturesIn", "onPartIn")
+    m.laterRows = []
+    m.isWarningDue = false
+    m.areFreshRowsIn = false
+    m.rows.observeField("isMoving", "onRowsStill")
+    m.voice = m.top.findNode("voice")
+    m.voice.observeField("said", "onSaid")
+end sub
+
+sub onDetailsChange()
+    ' Roku listens for one text box at a time, and this page can be made behind another one that has its own
+    m.voice.isListening = m.top.visible
+    m.isFamilyBanner = true
+    m.profile = m.top.details.profile
+    theme.write(m.serverName, m.profile.serverName)
+    m.photo.person = m.profile.userName
+    m.photo.uris = m.profile.pictures
+    m.top.serverTask.observeField("home", "onHome")
+    m.top.serverTask.observeField("moreHomeRows", "onMoreRows")
+    m.top.serverTask.observeField("changes", "onChanges")
+    m.top.serverTask.observeField("marked", "onMarked")
+    load()
+end sub
+
+sub load()
+    ' Behind another page it can wait until somebody comes back
+    if not m.top.visible then return
+    if not m.isRefreshing then setBusy(true)
+    m.askedAt = m.top.serverTask.changes
+    ask("loadHome", { profileId: m.profile.id })
+end sub
+
+' Somebody can be back here before the last thing they changed has been saved
+sub onChanges()
+    if not m.top.visible or not m.hasEverything then return
+    m.isRefreshing = true
+    load()
+end sub
+
+' Leaving while rows are still on their way means their answer is ignored, so they're asked for
+' again. So are they when something was marked as watched in the meantime.
+sub onVisibleChange()
+    setBusy(false)
+    m.voice.isListening = m.top.visible
+    m.banner.isPaused = not m.top.visible or m.rows.away > 0
+    if not m.top.visible then return
+    ' Rows that are on the page already are swapped for the new ones in one go, with the focus kept
+    m.isRefreshing = m.hasEverything or m.rows.hasRows
+    if not m.hasEverything or m.seenChanges <> m.top.serverTask.changes then load()
+end sub
+
+sub onHome(event as object)
+    answer = event.getData()
+    if not isForThisVisit(answer) then return
+    setBusy(false)
+    if isValid(answer.problem)
+        ' What's already here still works, and the next visit asks again
+        if m.isRefreshing and answer.problem <> SignInProblem.ENDED then return
+        openScreen("ProfilesScreen", { problem: answer.problem, profile: m.profile })
+        return
+    end if
+    ' A refresh leaves the banner as it is, unless other titles are allowed in it now
+    hasOtherBanner = m.isFamilyBanner <> answer.isFamilyBanner
+    m.isFamilyBanner = answer.isFamilyBanner
+    ' 0 comes with an account without libraries, which has no banner to turn
+    if answer.bannerSeconds > 0 then m.banner.seconds = answer.bannerSeconds
+    if m.isRefreshing
+        if hasOtherBanner
+            showBanner(answer.banner)
+            if not hasBanner() and m.banner.hasFocus() then focusFirst()
+        end if
+        ' Shown together with the rest, so that nothing jumps
+        m.freshRows = answer.rows
+        m.areFreshRowsIn = false
+        ' Rows from a visit that was left half-way would be added under the fresh ones
+        m.laterRows = []
+        return
+    end if
+
+    m.laterRows = []
+    m.entrance@.waitFor(["banner", "rows"])
+    showBanner(answer.banner)
+    m.rows@.showRows(answer.rows)
+    if not hasBanner() then m.entrance@.hasCome("banner")
+    if isWaitingForFocus() then focusFirst()
+end sub
+
+' The slides are invalid for an account without libraries, which has no banner
+sub showBanner(slides as dynamic)
+    if not isValid(slides) then slides = createObject("roSGNode", "ContentNode")
+    m.banner.content = slides
+    rowsTop = ROWS_AT_TOP
+    if hasBanner() then rowsTop = ROWS_UNDER_BANNER
+    m.rows.lowTop = rowsTop
+    m.banner.distance = rowsTop - ROWS_AT_TOP
+end sub
+
+sub onPartIn()
+    if m.banner.isIn and hasBanner() then m.entrance@.hasCome("banner")
+    if m.rows.arePicturesIn then m.entrance@.hasCome("rows")
+end sub
+
+sub onEntrance()
+    if not m.entrance.isOpen then return
+    m.banner.isHeld = false
+    m.rows@.comeUp("")
+    m.top.isReady = true
+end sub
+
+sub onRowsStill()
+    ' The rows use the arrows themselves, so onKeyEvent never hears about these
+    m.banner.wasTouched = true
+    if m.rows.isMoving then return
+    if m.areFreshRowsIn then showFreshRows()
+    addLaterRows()
+end sub
+
+sub onSettled()
+    addLaterRows()
+    warnAboutLetters()
+end sub
+
+' Making room for more rows takes long enough to spoil the page coming up
+sub addLaterRows()
+    if not m.entrance.isSettled or m.rows.isMoving or m.laterRows.count() = 0 then return
+    ' All at once, because Roku measures every row again each time
+    rows = m.laterRows.shift()
+    for each others in m.laterRows
+        rows.appendChildren(others.getChildren(-1, 0))
+    end for
+    m.laterRows = []
+    m.rows@.addRows(rows)
+    ' The first rows can all have been empty, and then nothing has the focus yet
+    if isWaitingForFocus() then focusFirst()
+end sub
+
+sub onMoreRows(event as object)
+    answer = event.getData()
+    if not isForThisVisit(answer) then return
+    if m.isRefreshing
+        m.freshRows.appendChildren(answer.rows.getChildren(-1, 0))
+        m.areFreshRowsIn = answer.isLast
+        if answer.isLast and not m.rows.isMoving then showFreshRows()
+    else
+        m.laterRows.push(answer.rows)
+        addLaterRows()
+    end if
+    if not answer.isLast then return
+    m.hasEverything = true
+    m.seenChanges = m.askedAt
+    if isWaitingForFocus() then focusFirst()
+    m.isWarningDue = answer.isWarningDue = true
+    warnAboutLetters()
+end sub
+
+' Waits until the page has come up
+sub warnAboutLetters()
+    if not m.isWarningDue or not m.entrance.isSettled then return
+    m.isWarningDue = false
+    why = tr("Roku has no letters for Japanese, Chinese, Korean, Arabic and some other languages, so those titles say 'Text not supported'. We're working on a server plugin to help with this.")
+    fix = tr("For now, open the Jellyfin dashboard, set each library's preferred download language to English, and refresh its metadata with Replace all metadata. That also replaces changes made by hand. If somebody else looks after the server, ask them.")
+    dialogs.say(tr("Some titles can't be shown"), why + chr(10) + chr(10) + fix)
+end sub
+
+' The focus stays on the same row, wherever that is by now
+sub showFreshRows()
+    m.areFreshRowsIn = false
+    place = m.rows.rowItemFocused
+    name = ""
+    ' Empty when nobody has been to the rows yet
+    if place.count() = 2 then name = m.rows.content.getChild(place[0])?.title ?? ""
+    m.rows@.showRows(m.freshRows)
+    if place.count() <> 2 then return
+    fresh = []
+    for each row in m.freshRows.getChildren(-1, 0)
+        fresh.push({ title: row.title, tiles: row.getChildCount() })
+    end for
+    same = home.samePlace(fresh, name, place)
+    if isValid(same) then m.rows@.returnTo(same)
+end sub
+
+sub onRowMove()
+    away = m.rows.away
+    m.banner.away = away
+    ' Gone before the rows come up close under it
+    left = 1 - away * 1.6
+    if left < 0 then left = 0
+    m.starHint.replayOpacity = left
+    placePhoto(away)
+    m.banner.isPaused = not m.top.visible or away > 0
+end sub
+
+' Who's signed in, at the end of the two hints. Away is how far the rows have come up, from 0 to 1
+sub placePhoto(away as float)
+    size = PHOTO_SIZE + (SMALL_PHOTO - PHOTO_SIZE) * away
+    m.photo.scale = [size / PHOTO_SIZE, size / PHOTO_SIZE]
+    m.photo.translation = [1920 - m.margins.side - size, m.margins.top - 2 - 2 * away]
+    m.starHint.translation = [0 - size - PHOTO_GAP, 0]
+end sub
+
+function hasBanner() as boolean
+    return isValid(m.banner.content) and m.banner.content.getChildCount() > 0
+end function
+
+' Until the rows are here the screen itself keeps the focus, so the first title gets it later
+sub focusFirst()
+    if m.rows.hasRows then m.rows.setFocus(true)
+end sub
+
+sub onPressed(event as object)
+    if not canOpen() then return
+    openTile(event.getData())
+end sub
+
+' OK can come while the page is still behind the logo, and nothing here should open from under another page
+function canOpen() as boolean
+    return m.top.visible and m.top.isReady
+end function
+
+sub onPhoto()
+    if not canOpen() then return
+    openScreen("SettingsScreen", { profile: m.profile })
+end sub
+
+' Somebody who speaks here wants to find something
+sub onSaid(event as object)
+    if m.top.visible then openScreen("SearchScreen", { words: event.getData() })
+end sub
+
+sub onHeldTile(event as object)
+    if not canOpen() then return
+    markTile(event.getData())
+end sub
+
+' Once it's saved, onChanges asks for the rows again
+sub onMarked(event as object)
+    settleMark(event.getData())
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+    m.banner.wasTouched = true
+
+    if key = "up" and m.rows.hasFocus() and hasBanner()
+        m.banner.setFocus(true)
+    else if key = "up" and not m.photo.hasFocus()
+        m.photo.setFocus(true)
+    else if key = "down" and m.photo.hasFocus() and hasBanner()
+        m.banner.setFocus(true)
+    else if key = "down" and not m.rows.hasFocus()
+        focusFirst()
+    else if key = "replay"
+        ' A short cut, as some remotes don't have the button
+        openScreen("ProfilesScreen")
+    else
+        return false
+    end if
+    return true
+end function

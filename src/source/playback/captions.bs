@@ -1,0 +1,34 @@
+' Turning captions on for a film turns them on for the whole Roku. This remembers how they were, for when somebody leaves with
+' the Home button and the app has no chance to put them back.
+namespace playback
+
+    const CAPTIONS_KEY = "captionsBefore"
+
+    sub rememberCaptions(mode as string)
+        section = createObject("roRegistrySection", "app")
+        if section.exists(playback.CAPTIONS_KEY) then return
+        section.write(playback.CAPTIONS_KEY, mode)
+        section.flush()
+    end sub
+
+    ' Somebody has just chosen another setting in Roku's own menu, and that's the one to keep
+    sub forgetCaptions()
+        section = createObject("roRegistrySection", "app")
+        if not section.exists(playback.CAPTIONS_KEY) then return
+        section.delete(playback.CAPTIONS_KEY)
+        section.flush()
+    end sub
+
+    function hasCaptionsToPutBack() as boolean
+        return createObject("roRegistrySection", "app").exists(playback.CAPTIONS_KEY)
+    end function
+
+    sub putCaptionsBack(video as object)
+        section = createObject("roRegistrySection", "app")
+        if not section.exists(playback.CAPTIONS_KEY) then return
+        video.globalCaptionMode = section.read(playback.CAPTIONS_KEY)
+        section.delete(playback.CAPTIONS_KEY)
+        section.flush()
+    end sub
+
+end namespace

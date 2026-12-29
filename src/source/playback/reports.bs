@@ -1,0 +1,38 @@
+import "pkg:/source/playback/ticks.bs"
+
+enum ReportKind
+    STARTED = "started"
+    PROGRESS = "progress"
+    STOPPED = "stopped"
+end enum
+
+' Keeps the server up to date, so that somebody can carry on from the same place anywhere.
+namespace playback
+
+    ' Stopping also ends the conversion, if there is one
+    function reportPath(kind as string) as string
+        if kind = ReportKind.STOPPED then return "/Sessions/Playing/Stopped"
+        if kind = ReportKind.PROGRESS then return "/Sessions/Playing/Progress"
+        return "/Sessions/Playing"
+    end function
+
+    ' The report is { kind, itemId, sourceId, sessionId, method, seconds, isPaused, audio, subtitles }
+    function reportBody(report as object) as object
+        body = {
+            "ItemId": report.itemId,
+            "MediaSourceId": report.sourceId,
+            "PlaySessionId": report.sessionId,
+            "PositionTicks": playback.secondsToTicks(report.seconds)
+        }
+        if report.kind = ReportKind.STOPPED then return body
+        body.append({
+            "CanSeek": true,
+            "IsPaused": report.isPaused,
+            "PlayMethod": report.method,
+            "AudioStreamIndex": report.audio,
+            "SubtitleStreamIndex": report.subtitles
+        })
+        return body
+    end function
+
+end namespace

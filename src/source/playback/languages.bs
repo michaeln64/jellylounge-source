@@ -1,0 +1,124 @@
+import "pkg:/source/isValid.bs"
+
+' The languages somebody can choose for sound and subtitles. Files write them in several ways: "ja", "jpn" or "ja-JP".
+namespace playback
+
+    ' Roku draws subtitles in its own font, which lacks the letters of these. Take one off the list once it can be shown.
+    ' The ones we have no name for are here in every way a file can write them
+    const WITHOUT_LETTERS = [
+        "ara", "fas", "heb", "hin", "jpn", "kor", "tam", "tel", "tha", "urd", "vie", "zho",
+        "am", "amh", "hy", "hye", "arm", "bn", "ben", "ka", "kat", "geo", "gu", "guj", "km", "khm", "kn", "kan", "lo", "lao", "ml", "mal", "mr", "mar", "my", "mya", "bur",
+        "ne", "nep", "pa", "pan", "ps", "pus", "si", "sin", "yi", "yid"
+    ]
+
+    ' The codes include both the older and newer three-letter one where they differ. The countries are the ones whose films
+    ' are nearly always in that language, as Jellyfin's sources write them
+    function languages() as object
+        ' Kept, because every track of a film is looked up several times, and translating all the names takes the Roku a while
+        if not isValid(m.languages) then m.languages = playback.listLanguages()
+        return m.languages
+    end function
+
+    function listLanguages() as object
+        return [
+            { id: "eng", title: tr("English"), codes: ["en", "eng"], countries: ["United States of America", "United States", "USA", "United Kingdom", "UK", "Australia", "New Zealand", "Ireland"] },
+            { id: "ara", title: tr("Arabic"), codes: ["ar", "ara"], countries: ["Egypt", "Lebanon", "Saudi Arabia", "Jordan"] },
+            { id: "zho", title: tr("Chinese"), codes: ["zh", "zho", "chi", "cmn", "yue", "cn"], countries: ["China", "Hong Kong", "Taiwan"] },
+            { id: "ces", title: tr("Czech"), codes: ["cs", "ces", "cze"], countries: ["Czech Republic", "Czechia"] },
+            { id: "dan", title: tr("Danish"), codes: ["da", "dan"], countries: ["Denmark"] },
+            { id: "nld", title: tr("Dutch"), codes: ["nl", "nld", "dut"], countries: ["Netherlands"] },
+            { id: "fin", title: tr("Finnish"), codes: ["fi", "fin"], countries: ["Finland"] },
+            { id: "fra", title: tr("French"), codes: ["fr", "fra", "fre"], countries: ["France"] },
+            { id: "deu", title: tr("German"), codes: ["de", "deu", "ger"], countries: ["Germany", "Austria"] },
+            { id: "ell", title: tr("Greek"), codes: ["el", "ell", "gre"], countries: ["Greece"] },
+            { id: "heb", title: tr("Hebrew"), codes: ["he", "heb"], countries: ["Israel"] },
+            { id: "hin", title: tr("Hindi"), codes: ["hi", "hin"], countries: ["India"] },
+            { id: "hun", title: tr("Hungarian"), codes: ["hu", "hun"], countries: ["Hungary"] },
+            { id: "ind", title: tr("Indonesian"), codes: ["id", "ind"], countries: ["Indonesia"] },
+            { id: "ita", title: tr("Italian"), codes: ["it", "ita"], countries: ["Italy"] },
+            { id: "jpn", title: tr("Japanese"), codes: ["ja", "jpn"], countries: ["Japan"] },
+            { id: "kor", title: tr("Korean"), codes: ["ko", "kor"], countries: ["South Korea", "Korea"] },
+            { id: "nor", title: tr("Norwegian"), codes: ["no", "nor", "nb", "nob", "nn", "nno"], countries: ["Norway"] },
+            { id: "fas", title: tr("Persian"), codes: ["fa", "fas", "per"], countries: ["Iran"] },
+            { id: "pol", title: tr("Polish"), codes: ["pl", "pol"], countries: ["Poland"] },
+            { id: "por", title: tr("Portuguese"), codes: ["pt", "por"], countries: ["Brazil", "Portugal"] },
+            { id: "ron", title: tr("Romanian"), codes: ["ro", "ron", "rum"], countries: ["Romania"] },
+            { id: "rus", title: tr("Russian"), codes: ["ru", "rus"], countries: ["Russia"] },
+            { id: "spa", title: tr("Spanish"), codes: ["es", "spa"], countries: ["Spain", "Mexico", "Argentina", "Colombia", "Chile"] },
+            { id: "swe", title: tr("Swedish"), codes: ["sv", "swe"], countries: ["Sweden"] },
+            { id: "tam", title: tr("Tamil"), codes: ["ta", "tam"], countries: [] },
+            { id: "tel", title: tr("Telugu"), codes: ["te", "tel"], countries: [] },
+            { id: "tha", title: tr("Thai"), codes: ["th", "tha"], countries: ["Thailand"] },
+            { id: "tur", title: tr("Turkish"), codes: ["tr", "tur"], countries: ["Turkey", "Türkiye"] },
+            { id: "ukr", title: tr("Ukrainian"), codes: ["uk", "ukr"], countries: ["Ukraine"] },
+            { id: "urd", title: tr("Urdu"), codes: ["ur", "urd"], countries: ["Pakistan"] },
+            { id: "vie", title: tr("Vietnamese"), codes: ["vi", "vie"], countries: ["Vietnam"] }
+        ]
+    end function
+
+    ' One way of writing it, so that two can be compared. Empty when the file doesn't say
+    function languageId(code as dynamic) as string
+        if not isText(code) then return ""
+        plain = lcase(code.trim()).tokenize("-_")[0]
+        if not isText(plain) or plain = "und" or plain = "mis" or plain = "mul" or plain = "zxx" then return ""
+        id = playback.idsByCode()[plain]
+        if isValid(id) then return id
+        return plain
+    end function
+
+    function idsByCode() as object
+        if isValid(m.languageIds) then return m.languageIds
+        m.languageIds = {}
+        for each language in playback.languages()
+            for each code in language.codes
+                m.languageIds[code] = language.id
+            end for
+        end for
+        return m.languageIds
+    end function
+
+    function languageTitle(id as string) as string
+        for each language in playback.languages()
+            if language.id = id then return language.title
+        end for
+        return ""
+    end function
+
+    function isWithoutLetters(id as string) as boolean
+        for each language in playback.WITHOUT_LETTERS
+            if language = id then return true
+        end for
+        return false
+    end function
+
+    ' The languages a title may have been made in, the likeliest first. Only newer servers say. Older ones do have the
+    ' original name and the countries
+    function originalLanguages(item as object) as object
+        likely = []
+        for each code in [item.OriginalLanguage, playback.languageOfName(item.OriginalTitle)]
+            if playback.languageId(code) <> "" then likely.push(playback.languageId(code))
+        end for
+        if type(item.ProductionLocations) <> "roArray" then return likely
+        for each country in item.ProductionLocations
+            for each language in playback.languages()
+                for each known in language.countries
+                    if isText(country) and lcase(country) = lcase(known) then likely.push(language.id)
+                end for
+            end for
+        end for
+        return likely
+    end function
+
+    ' Some languages have letters that no other one uses
+    function languageOfName(name as dynamic) as string
+        if not isText(name) then return ""
+        for each letter in name.split("")
+            code = asc(letter)
+            if code >= &h3040 and code <= &h30FF then return "jpn"
+            if code >= &hAC00 and code <= &hD7A3 then return "kor"
+            if code >= &h0E00 and code <= &h0E7F then return "tha"
+        end for
+        return ""
+    end function
+
+end namespace

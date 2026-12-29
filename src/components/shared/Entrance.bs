@@ -1,0 +1,35 @@
+sub init()
+    m.missing = {}
+    m.limit = m.top.findNode("limit")
+    m.limit.observeField("fire", "open")
+    m.fading = m.top.findNode("fading")
+    m.fading.observeField("fire", "settle")
+end sub
+
+' The names of the parts to wait for
+sub waitFor(names as object)
+    m.missing = {}
+    for each name in names
+        m.missing[name] = true
+    end for
+    m.fading.control = "stop"
+    m.top.isSettled = false
+    m.top.isOpen = false
+    m.limit.control = "start"
+end sub
+
+sub hasCome(name as string)
+    if m.top.isOpen or not m.missing.delete(name) then return
+    if m.missing.count() = 0 then open()
+end sub
+
+sub open()
+    m.limit.control = "stop"
+    m.missing = {}
+    m.top.isOpen = true
+    m.fading.control = "start"
+end sub
+
+sub settle()
+    m.top.isSettled = true
+end sub

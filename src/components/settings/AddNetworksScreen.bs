@@ -1,0 +1,44 @@
+import "pkg:/source/home/choices.bs"
+
+sub onDetailsChange()
+    nameThePage(tr("Add a network"))
+    ' Read once, as each read copies every studio's name. The page for networks reads what's added from the node
+    details = m.top.details
+    m.added = details.added
+    m.studios = details.studios
+    m.usual = details.usual
+    m.unused = details.unused
+    m.networks = m.added.networks
+    lines = home.studioChoices(m.studios.networks, m.networks)
+    if lines.count() = 0 then m.notice.words = tr("None of the shows in your library say who made them.")
+    showLines(lines)
+end sub
+
+' Finds the ones that are too small for the list as well
+function matching(words as string) as object
+    return matchingStudios(home.everyStudio(m.studios), words, m.networks)
+end function
+
+function aboutLine(line as object, _focus as string) as string
+    if line.isOn then return tr("This is on your home screen. Press OK to take it off.")
+    return tr("Press OK to add this to your home screen.")
+end function
+
+sub onSwitched(line as object)
+    if not line.isOn
+        m.networks = home.removeNetwork(m.networks, line.id)
+    else if m.networks.count() >= home.MAX_NETWORKS
+        showLines(home.studioChoices(m.studios.networks, m.networks))
+        sayFull()
+        return
+    else
+        m.networks = home.addNetwork(m.networks, line.id, m.usual)
+    end if
+    m.added.networks = m.networks
+    ' One network can have several names in the list
+    showLines(home.studioChoices(m.studios.networks, m.networks))
+    networks = []
+    networks.append(m.networks)
+    networks.append(m.unused)
+    keep({ networks: networks })
+end sub

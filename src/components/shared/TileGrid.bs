@@ -1,0 +1,39 @@
+import "pkg:/components/shared/arrivals.bs"
+import "pkg:/components/shared/holding.bs"
+
+' Enough for the grid to be drawn and its pictures fetched, but too little to see. At 0 Roku skips it
+const UNSEEN = 0.01
+
+sub init()
+    watchForHold()
+    m.top.observeField("itemSelected", "onTileChosen")
+    m.fader = m.top.findNode("fader")
+    m.appear = m.top.findNode("appear")
+    m.fader.observeField("opacity", "onAppear")
+end sub
+
+sub showTiles(content as object)
+    m.appear.control = "stop"
+    m.top.opacity = UNSEEN
+    ' The last row on the screen is cut off, and may not load
+    awaitPictures(content.getChildren(m.top.numColumns * (m.top.numRows - 1), 0))
+    m.top.content = content
+end sub
+
+' Takes something because Roku skips a function that takes nothing
+sub comeUp(_nothing as dynamic)
+    m.appear.control = "start"
+end sub
+
+sub onAppear()
+    m.top.opacity = m.fader.opacity
+end sub
+
+sub onTileChosen()
+    tile = m.top.content.getChild(m.top.itemSelected)
+    if isValid(tile) then chooseTile(tile)
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    return takeOk(key, press)
+end function

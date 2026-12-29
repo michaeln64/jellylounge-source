@@ -1,0 +1,195 @@
+import "pkg:/components/shared/dialogs.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/playback/captions.bs"
+import "pkg:/source/playback/stream.bs"
+import "pkg:/source/playback/tracks.bs"
+
+' The subtitles and the sound, and the list to choose them from
+
+' Words from the server only go on once they've been looked at, because Roku asks for them once and gives up quietly
+sub showSubtitles()
+    ' Set before the film plays, they keep it from ever starting. onState calls this again once it does
+    if not m.isReady then return
+    if isOutOfStep()
+        carryOn()
+        return
+    end if
+    track = playback.withIndex(m.playing.subtitles, m.playing.subtitleIndex)
+    name = ""
+    if isValid(track) and not track.isPicture
+        if m.playing.method = PlayMethod.DIRECT and m.wish.isFileUnread <> true then name = playback.nameInFile(m.playing.subtitles, track.index, m.video.availableSubtitleTracks)
+        ' Roku stops for good when its list changes during a film, so going between the two starts it again from the same place
+        if name <> "" and m.isListed
+            carryOn()
+            return
+        else if name = "" and m.lookedAt[track.url] = true
+            if not m.isListed
+                m.wish.isFileUnread = track.isInFile
+                carryOn()
+                return
+            end if
+            name = playback.nameOnList(track.url, m.video.availableSubtitleTracks)
+        end if
+    end if
+    if name <> ""
+        if m.video.currentSubtitleTrack <> name then m.askedFor = name
+        m.video.subtitleTrack = name
+        ' A Roku can also be set to show them only after going back a little, or when it's muted
+        if m.video.globalCaptionMode <> "On" then setCaptions("On")
+    else if m.video.globalCaptionMode = "On"
+        setCaptions("Off")
+    end if
+    toTry = m.playing.subtitlesToTry
+    if isValid(track) and not track.isPicture and (name = "" or playback.areAlike(m.playing.subtitles, toTry)) then lookAtSubtitles(toTry, name = "")
+end sub
+
+sub lookAtSubtitles(indexes as object, isEager as boolean)
+    stopLooking()
+    tracks = []
+    for each index in indexes
+        url = playback.withIndex(m.playing.subtitles, index).url
+        if url <> "" then tracks.push({ index: index, url: url })
+    end for
+    m.looking = createObject("roSGNode", "SubtitleTask")
+    m.looking.look = { isEager: isEager, seconds: m.playing.length, authorization: mid(m.playing.content.httpHeaders[0], len("Authorization:") + 1), tracks: tracks }
+    m.looking.observeField("found", "onSubtitlesFound")
+    m.looking.control = "RUN"
+end sub
+
+sub stopLooking()
+    if not isValid(m.looking) then return
+    m.looking.unobserveField("found")
+    m.looking.control = "STOP"
+    m.looking = invalid
+end sub
+
+sub onSubtitlesFound(event as object)
+    index = event.getData()
+    stopLooking()
+    isPicked = m.playing.subtitlesToTry.count() < 2
+    m.playing.subtitlesToTry = [index]
+    if index <> playback.NO_TRACK
+        m.lookedAt[playback.withIndex(m.playing.subtitles, index).url] = true
+    else if isPicked
+        dialogs.say(tr("These subtitles didn't load"), tr("Try other ones from the list."))
+    end if
+    m.playing.subtitleIndex = index
+    showSubtitles()
+    showButtons(m.isPlaying)
+    reportProgress()
+end sub
+
+' This is the setting of the whole Roku, so it goes back to what it was when the player closes
+sub setCaptions(mode as string)
+    playback.rememberCaptions(m.video.globalCaptionMode)
+    m.captions = mode
+    m.video.globalCaptionMode = mode
+end sub
+
+' Somebody turned subtitles on or off in Roku's own menu, which opens with star
+sub onCaptions()
+    mode = m.video.globalCaptionMode
+    if mode = m.captions or not m.hasStarted then return
+    m.captions = mode
+    playback.forgetCaptions()
+    ' The server draws these into the film, so Roku's setting changes nothing
+    if playback.withIndex(m.playing.subtitles, m.playing.subtitleIndex)?.isPicture = true then return
+    index = playback.NO_TRACK
+    if mode = "On" then index = playback.indexOfName(m.playing.subtitles, m.video.currentSubtitleTrack, m.video.availableSubtitleTracks)
+    if mode = "On" and index = playback.NO_TRACK
+        index = playback.bestSubtitles(m.playing.subtitles, playback.languageId(createObject("roDeviceInfo").getPreferredCaptionLanguage()))
+        if index = playback.NO_TRACK then index = playback.firstWords(m.playing.subtitles)
+    end if
+    if m.panel.visible then closePanel()
+    chooseSubtitles(index)
+end sub
+
+' The same menu can switch to other subtitles
+sub onCaptionTrack()
+    current = m.video.currentSubtitleTrack
+    ' Roku takes a moment to get to the ones the app asked for, and has others on until then. Its menu asks for others itself
+    isOurs = m.askedFor <> "" and m.video.subtitleTrack = m.askedFor
+    if current = m.askedFor or not isOurs then m.askedFor = ""
+    if isOurs then return
+    if not m.hasStarted or m.video.globalCaptionMode <> "On" then return
+    index = playback.indexOfName(m.playing.subtitles, current, m.video.availableSubtitleTracks)
+    if index = playback.NO_TRACK or index = m.playing.subtitleIndex then return
+    if m.panel.visible then closePanel()
+    chooseSubtitles(index)
+end sub
+
+' In the file itself, Roku picks a language of its own to begin with
+sub applySound()
+    if m.isReady <> true or m.playing.method <> PlayMethod.DIRECT then return
+    track = playback.soundOnList(m.playing.audio, m.playing.audioIndex, m.video.availableAudioTracks)
+    if isValid(track) and m.video.audioTrack <> track.Track then m.video.audioTrack = track.Track
+end sub
+
+sub openPanel(kind as string)
+    m.hide.control = "stop"
+    if kind = "audio"
+        m.panel.tracks = { kind: kind, title: tr("Audio"), lines: m.playing.audio, chosen: m.playing.audioIndex }
+    else if kind = "more"
+        m.panel.tracks = { kind: kind, title: tr("More subtitles"), lines: playback.spareLines(m.playing.subtitles), chosen: m.playing.subtitleIndex }
+    else
+        shown = playback.subtitleLines(m.playing.subtitles, m.playing.subtitleIndex)
+        m.panel.tracks = { kind: kind, title: tr("Subtitles"), lines: shown.lines, chosen: shown.chosen }
+    end if
+    m.panel.visible = true
+    m.panel.setFocus(true)
+end sub
+
+sub closePanel()
+    m.panel.visible = false
+    m.buttons.setFocus(true)
+    stayFor()
+end sub
+
+sub onTrackChosen(event as object)
+    ' The list can still be open when a film starts again by itself, and a choice now would start it twice
+    if m.isLoading then return
+    index = event.getData()
+    kind = m.panel.tracks.kind
+    if index = playback.MORE_TRACKS
+        openPanel("more")
+        return
+    end if
+    closePanel()
+    if kind = "audio" then chooseSound(index) else chooseSubtitles(index)
+end sub
+
+sub chooseSound(index as integer)
+    if index = m.playing.audioIndex then return
+    m.playing.audioIndex = index
+    ' The server only sends one sound when it converts, and a file can have one that this Roku can't play
+    if m.playing.method = PlayMethod.DIRECT and isValid(playback.soundOnList(m.playing.audio, index, m.video.availableAudioTracks))
+        applySound()
+        reportProgress()
+    else
+        carryOn()
+    end if
+end sub
+
+sub chooseSubtitles(index as integer)
+    if index = m.playing.subtitleIndex then return
+    before = playback.withIndex(m.playing.subtitles, m.playing.subtitleIndex)
+    after = playback.withIndex(m.playing.subtitles, index)
+    m.playing.subtitleIndex = index
+    m.playing.subtitlesToTry = [index]
+    stopLooking()
+    if before?.isPicture = true or after?.isPicture = true
+        carryOn()
+        return
+    end if
+    showSubtitles()
+    showButtons(m.isPlaying)
+    reportProgress()
+end sub
+
+' From the same moment, with the sound and subtitles as they are now
+sub carryOn()
+    ' A file that didn't play as it is won't do so with another sound either
+    wish = { id: m.playing.id, start: m.position, audio: m.playing.audioIndex, subtitles: m.playing.subtitleIndex, subtitlesToTry: m.playing.subtitlesToTry, isConverted: m.wish.isConverted = true, isFileUnread: m.wish.isFileUnread = true }
+    stopPlaying()
+    load(wish)
+end sub

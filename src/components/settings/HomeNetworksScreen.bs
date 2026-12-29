@@ -1,0 +1,150 @@
+sub onDetailsChange()
+    m.isSorted = true
+    ' The page for adding networks changes these, and this page has them at once when somebody comes back
+    m.added = createObject("roSGNode", "ContentNode")
+    m.added.addField("networks", "array", false)
+    nameThePage(tr("Networks"))
+    offerReset()
+    m.top.serverTask.observeField("networkChoices", "onNetworkChoices")
+    load()
+end sub
+
+sub onVisibleChange()
+    setBusy(false)
+    m.keyboard.textEditBox.voiceEnabled = m.top.visible
+    if not m.top.visible then return
+    if not isValid(m.choices)
+        load()
+    else if m.isAdding = true
+        m.isAdding = false
+        useNetworks(m.added.networks)
+        showMatches()
+    end if
+end sub
+
+sub load()
+    m.notice.words = ""
+    setBusy(true)
+    ask("loadNetworkChoices", { profileId: m.top.details.profile.id })
+end sub
+
+sub onNetworkChoices(event as object)
+    answer = event.getData()
+    if not isForThisVisit(answer) then return
+    if hasProblem(answer) then return
+    m.choices = answer
+    showLines(linesFor(answer.networks, answer.networks))
+end sub
+
+' Looks through everybody who made a show in the library, with the networks first
+function matching(words as string) as object
+    return matchingStudios(home.everyStudio(m.choices.studios), words, chosenNetworks())
+end function
+
+' The ones without a show aren't on the page, and they're kept for when there is one
+sub keepNetworks()
+    networks = chosenNetworks()
+    networks.append(m.choices.unused)
+    keep({ networks: networks })
+end sub
+
+function aboutLine(line as object, focus as string) as string
+    if isValid(line.icon) then return tr("Choose from the networks that your shows are on.")
+    if typed() <> "" and line.isOn then return tr("This is on your home screen. Press OK to take it off.")
+    if typed() <> "" then return tr("Press OK to add this to your home screen.")
+    if focus = "moving" then return tr("Press up or down to move this network, and OK to put it down.")
+    if focus = "handle" then return tr("Press OK to pick this network up.")
+    if line.isOn then return tr("This network is on your home screen. Press OK to take it off, or right to move it.")
+    return tr("This network isn't on your home screen any more. Press OK to put it back.")
+end function
+
+sub onSwitched(line as object)
+    if typed() <> ""
+        wanted = chosenNetworks()
+        if line.isOn
+            wanted = home.addNetwork(wanted, line.id, m.choices.usual)
+            if wanted.count() > home.MAX_NETWORKS
+                refuse(line)
+                return
+            end if
+        else
+            wanted = home.removeNetwork(wanted, line.id)
+        end if
+        useNetworks(wanted)
+        ' One network can have several names in the list
+        showMatches()
+    else if line.isOn and chosenNetworks().count() > home.MAX_NETWORKS
+        refuse(line)
+        return
+    end if
+    keepNetworks()
+end sub
+
+' There's no room for this network. A line on the page with the same name was switched on along with it, and would be saved
+' with the rest if it stayed on
+sub refuse(line as object)
+    for each other in m.lines
+        if other.id = line.id then other.isOn = false
+    end for
+    showMatches()
+    sayFull()
+end sub
+
+' The list has these once the search is empty again
+sub useNetworks(networks as object)
+    m.choices.networks = home.withTakenOff(networks, networksOnPage())
+    m.lines = linesFor(m.choices.networks, networks)
+end sub
+
+function linesFor(networks as object, inUse as object) as object
+    lines = []
+    ' By number, because the two lists can be one and the same, and isInUse goes through the second with "for each".
+    ' Roku has been known to keep one place per list, which two such loops would share
+    for i = 0 to networks.count() - 1
+        lines.push({ id: networks[i].name, title: networks[i].name, isOn: home.isInUse(networks[i], inUse) })
+    end for
+    lines.push({ id: "add", title: tr("Add a network"), icon: "plus" })
+    return lines
+end function
+
+sub onReordered()
+    keepNetworks()
+end sub
+
+function chosenNetworks() as object
+    chosen = []
+    for each line in m.lines
+        for each network in m.choices.networks
+            if not isValid(line.icon) and line.isOn and line.id = network.name then chosen.push(network)
+        end for
+    end for
+    return chosen
+end function
+
+' In the order they're in now, with the ones that are switched off
+function networksOnPage() as object
+    networks = []
+    for each line in m.lines
+        for each network in m.choices.networks
+            if not isValid(line.icon) and line.id = network.name then networks.push(network)
+        end for
+    end for
+    return networks
+end function
+
+sub onLinePressed()
+    m.added.networks = chosenNetworks()
+    m.isAdding = true
+    openScreen("AddNetworksScreen", {
+        profile: m.top.details.profile,
+        added: m.added,
+        unused: m.choices.unused,
+        usual: m.choices.usual,
+        studios: m.choices.studios
+    })
+end sub
+
+sub reset()
+    keep({ networks: invalid })
+    load()
+end sub

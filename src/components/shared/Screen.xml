@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What every screen has. They extend this one. -->
+<component name="Screen" extends="Group">
+  <script type="text/brighterscript" uri="Screen.bs" />
+  <interface>
+    <field id="serverTask" type="node" />
+    <!-- What the screen needs to know. Setting it draws the screen, so it's set last -->
+    <field id="details" type="assocarray" />
+    <!-- { screen, details } of the screen to open on top of this one, or { isBack } for the one under it -->
+    <field id="goTo" type="assocarray" alwaysNotify="true" />
+    <!-- Waiting for an answer from the server -->
+    <field id="isBusy" type="boolean" />
+    <!-- What somebody came for is there. Only for the pages the app can start with -->
+    <field id="isReady" type="boolean" />
+  </interface>
+  <children>
+    <BusySpinner id="spinner" uri="pkg:/images/spinner.png" visible="false" />
+    <Timer id="spinnerDelay" duration="1" />
+  </children>
+</component>

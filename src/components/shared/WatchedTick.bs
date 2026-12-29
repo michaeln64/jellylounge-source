@@ -1,0 +1,26 @@
+import "pkg:/source/theme/builtInTheme.bs"
+
+sub init()
+    m.colors = theme.builtIn().colors
+    m.back = m.top.findNode("back")
+    m.tick = m.top.findNode("tick")
+    m.change = m.top.findNode("change")
+    m.changeTo = m.top.findNode("changeTo")
+end sub
+
+' hasJustChanged is for a title somebody is looking at, and not for one that comes into view
+sub show(isWatched as boolean, hasJustChanged as boolean)
+    m.change.control = "stop"
+    m.back.blendColor = m.colors.accent
+    m.tick.blendColor = m.colors.textOnAccent
+    m.back.opacity = 0
+    if isWatched then m.back.opacity = 1
+    if not hasJustChanged then return
+    m.changeTo.keyValue = [0, 1, 1, 1]
+    if not isWatched
+        m.back.blendColor = m.colors.text
+        m.tick.blendColor = m.colors.background
+        m.changeTo.keyValue = [1, 1, 1, 0]
+    end if
+    m.change.control = "start"
+end sub

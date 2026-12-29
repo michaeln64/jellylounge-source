@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Who's in it and who made it, a line for each. -->
+<component name="CreditLines" extends="Group">
+  <script type="text/brighterscript" uri="CreditLines.bs" />
+  <interface>
+    <!-- [{ job, names }] -->
+    <field id="credits" type="array" onChange="onCreditsChange" />
+  </interface>
+</component>

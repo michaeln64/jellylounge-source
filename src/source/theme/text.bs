@@ -1,0 +1,259 @@
+' Figtree's file for each weight
+enum Weight
+    LIGHT = "Light"
+    REGULAR = "Regular"
+    MEDIUM = "Medium"
+    SEMI_BOLD = "SemiBold"
+    BOLD = "Bold"
+end enum
+
+' What Figtree can write beyond English and western European letters
+const MORE_LETTERS = "ĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĪīĮįİıĲĳĴĵĶķĹĺĻļĽľŁłŃńŅņŇňŊŋŌōŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŤťŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžǍǎȘșȚțȷẀẁẂẃẄẅẞỲỳ"
+const SIGNS = "–—‘’‚“”„†‡•…‹›⁄⁰⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉€₹™⅛⅜⅝⅞←↑→↓↖↗↘↙−∕≠≤≥"
+' Between the facts in a line. The same as media.DOT
+const FACT_DOT = "  •  "
+const PICTURE_SIGNS = "★☆♪♫✓"
+' Where the letters are that neither Figtree nor Roku's own font has: Armenian, Hebrew and Arabic, the ones from India to
+' Burma, Georgian, Korean, Ethiopian, Khmer, Japanese and Chinese, and the other forms of all these
+const MISSING_LETTERS = [
+    [1328, 1983], [2304, 5023], [6016, 6143], [7312, 7359], [11520, 11567], [12289, 40959], [44032, 55203], [63744, 64255],
+    [64275, 64279], [64285, 65023], [65136, 65276], [65281, 65439]
+]
+' Where the list starts, so most letters never reach it
+const FIRST_MISSING = 1328
+' What's left behind when words go: empty brackets, doubled commas, spaces in the wrong places and signs at either end
+const TIDYING = [
+    ["[\(\[][\s,;:-]*[\)\]]", ""],
+    ["([,;])([\s]*[,;])+", "\1"],
+    ["([\(\[])[\s,;:]+", "\1"],
+    ["\s+([,;:.\)\]])", "\1"],
+    ["\s{2,}", " "],
+    ["^[\s,;:/-]+|[\s,;:/-]+$", ""]
+]
+' U+1EA0
+const FIRST_TONED = 7840
+' What's left of each Vietnamese letter without its tone, in Unicode's order
+const WITHOUT_TONES = "AaAaAaAaAaAaAaAaAaAaAaAaEeEeEeEeEeEeEeEeIiIiOoOoOoOoOoOoOoOoOoOoOoOoUuUuUuUuUuUuUuYyYyYyYy"
+
+namespace theme
+
+    ' The font is shared, so a label that changes its size later needs one of its own from fontOf
+    sub styleText(label as object, size as integer, color as string, weight = Weight.REGULAR as string)
+        label.font = theme.sharedFont(size, weight)
+        label.color = color
+    end sub
+
+    ' Making a font takes longer than the label it's for, and a page has hundreds of labels in a few fonts
+    function sharedFont(size as integer, weight as string) as object
+        name = `font${weight}${size}`
+        if not m.global.hasField(name)
+            m.global.addField(name, "node", false)
+            m.global.setField(name, theme.fontOf(size, weight))
+        end if
+        return m.global[name]
+    end function
+
+    function fontOf(size as integer, weight = Weight.REGULAR as string) as object
+        font = createObject("roSGNode", "Font")
+        font.uri = theme.fontFile(weight)
+        font.size = size
+        return font
+    end function
+
+    function fontFile(weight as string) as string
+        return `pkg:/fonts/Figtree-${weight}.ttf`
+    end function
+
+    ' Puts words in a label. Roku's own font takes over for those that Figtree has no letters for,
+    ' such as Greek, which would only show as boxes.
+    sub write(label as object, words as string)
+        words = theme.withoutEmoji(theme.orPlaceholder(words))
+        hasOther = label.hasField("figtree")
+        if theme.isInFigtree(words)
+            if hasOther
+                size = label.font.size
+                label.font = label.figtree
+                label.font.size = size
+                label.removeField("figtree")
+            end if
+        else if not hasOther
+            label.addField("figtree", "node", false)
+            label.figtree = label.font
+            size = label.font.size
+            label.font = "font:MediumSystemFont"
+            label.font.size = size
+        end if
+        label.text = words
+    end sub
+
+    function orPlaceholder(words as string) as string
+        shown = theme.readable(words)
+        if shown = "" and words <> "" then return tr("Text not supported")
+        return shown
+    end function
+
+    ' The part of a text that there are letters for. Empty when that says too little to be any use, such as the "2" in the name
+    ' of a Japanese film
+    function readable(words as string) as string
+        if theme.isPlain(words) then return words
+        words = theme.withoutTones(words)
+        if not theme.hasMissingLetters(words) then return words
+        facts = []
+        for each fact in words.split(FACT_DOT)
+            kept = theme.withoutMissing(fact)
+            if kept <> "" then facts.push(kept)
+        end for
+        return facts.join(FACT_DOT)
+    end function
+
+    function withoutMissing(words as string) as string
+        kept = ""
+        missing = 0
+        letters = 0
+        for each letter in words.split("")
+            code = asc(letter)
+            if theme.isMissing(code)
+                missing++
+            else
+                kept += letter
+                if (code >= 65 and code <= 90) or (code >= 97 and code <= 122) or code >= 192 then letters++
+            end if
+        end for
+        ' A year and the like is worth keeping
+        if missing = 0 then return words
+        if letters <= missing then return ""
+        for each tidy in TIDYING
+            kept = createObject("roRegex", tidy[0], "").replaceAll(kept, tidy[1])
+        end for
+        return kept
+    end function
+
+    ' Vietnamese is easy enough to read without its tones, and Figtree has the letters under them
+    function withoutTones(words as string) as string
+        hasAny = false
+        for each letter in theme.lettersBeyondEnglish(words)
+            code = asc(letter)
+            if (code >= FIRST_TONED and code < FIRST_TONED + len(WITHOUT_TONES)) or (code >= 416 and code <= 432) then hasAny = true
+        end for
+        if not hasAny then return words
+        kept = ""
+        for each letter in words.split("")
+            code = asc(letter)
+            if code >= FIRST_TONED and code < FIRST_TONED + len(WITHOUT_TONES)
+                kept += mid(WITHOUT_TONES, code - FIRST_TONED + 1, 1)
+            else if code = 416 or code = 417
+                ' The O with a horn (U+01A0), then the small one
+                kept += mid("Oo", code - 415, 1)
+            else if code = 431 or code = 432
+                ' The U with a horn (U+01AF), then the small one
+                kept += mid("Uu", code - 430, 1)
+            else
+                kept += letter
+            end if
+        end for
+        return kept
+    end function
+
+    ' Quick for plain English, which has as many bytes as letters
+    function isPlain(words as string) as boolean
+        bytes = createObject("roByteArray")
+        bytes.fromAsciiString(words)
+        return bytes.count() = len(words)
+    end function
+
+    ' Checking every letter of a whole description takes a Roku several milliseconds, and most have few letters beyond
+    ' English or none. So a regular expression takes out all the English ones together
+    function lettersBeyondEnglish(words as string) as object
+        if theme.isPlain(words) then return []
+        return createObject("roRegex", "[\x00-\x7F]+", "").replaceAll(words, "").split("")
+    end function
+
+    ' Neither font has emoji, so each would be an empty box. Words that are nothing else stay, as a box says more than nothing
+    function withoutEmoji(words as string) as string
+        hasAny = false
+        for each letter in theme.lettersBeyondEnglish(words)
+            if theme.isEmoji(asc(letter)) then hasAny = true
+        end for
+        if not hasAny then return words
+        kept = ""
+        for each letter in words.split("")
+            if not theme.isEmoji(asc(letter)) then kept += letter
+        end for
+        if kept.trim() = "" then return words
+        return createObject("roRegex", " {2,}", "").replaceAll(kept, " ").trim()
+    end function
+
+    ' The pictures themselves, and the marks that join or colour them
+    function isEmoji(code as integer) as boolean
+        ' U+1F000 to U+1FAFF: the emoji pictures
+        if code >= 126976 and code <= 129791 then return true
+        ' U+2600 to U+27BF: hearts, suns and the like. Roku's own font has a few of them
+        if code >= 9728 and code <= 10175 then return PICTURE_SIGNS.inStr(chr(code)) < 0
+        ' A star, a circle, the player buttons (U+23E9 to U+23FA), a watch and an hourglass
+        if code = 11088 or code = 11093 or (code >= 9193 and code <= 9210) or code = 8986 or code = 8987 then return true
+        ' The joiner, the keycap mark, the selectors (U+FE00 to U+FE0F) and the flag tags (U+E0000 to U+E007F)
+        return code = 8205 or code = 8419 or (code >= 65024 and code <= 65039) or (code >= 917504 and code <= 917631)
+    end function
+
+    function isInFigtree(words as string) as boolean
+        for each letter in theme.lettersBeyondEnglish(words)
+            if asc(letter) > 255 and MORE_LETTERS.inStr(letter) < 0 and SIGNS.inStr(letter) < 0 then return false
+        end for
+        return true
+    end function
+
+    function hasMissingLetters(words as string) as boolean
+        for each letter in theme.lettersBeyondEnglish(words)
+            if theme.isMissing(asc(letter)) then return true
+        end for
+        return false
+    end function
+
+    ' A const list is built again each time it's read, so most letters leave before the list
+    function isMissing(code as integer) as boolean
+        if code < FIRST_MISSING then return false
+        for each range in MISSING_LETTERS
+            if code >= range[0] and code <= range[1] then return true
+        end for
+        return false
+    end function
+
+    ' Fills the {0} in a translated sentence, so translators can put the name where it belongs.
+    function fillIn(sentence as string, first as string, second = "" as string) as string
+        return sentence.replace("{0}", first).replace("{1}", second)
+    end function
+
+    ' Roku's own ucase leaves accented letters small, and spoils some Cyrillic ones. Greek stays as it was typed
+    function capitals(words as string) as string
+        big = ""
+        for each letter in theme.orPlaceholder(words).split("")
+            code = asc(letter)
+            if code < 128
+                big += ucase(letter)
+            else if (code >= 224 and code <= 254 and code <> 247) or (code >= 1072 and code <= 1103)
+                ' U+00E0 to U+00FE without the division sign, and U+0430 to U+044F in Cyrillic: each capital is 32 before
+                big += chr(code - 32)
+            else if code >= 1104 and code <= 1119
+                ' U+0450 to U+045F, such as the Russian yo and the Ukrainian i: each capital is 80 before
+                big += chr(code - 80)
+            else if code = 255
+                ' The y with two dots (U+00FF), whose capital is far from it at U+0178
+                big += chr(376)
+            else if theme.isSmallOfPair(code)
+                big += chr(code - 1)
+            else
+                big += letter
+            end if
+        end for
+        return big
+    end function
+
+    ' In Polish, Czech and the like, each small letter comes right after its capital. The Turkish dotless i is the exception.
+    ' The same goes for the Romanian letters with a comma (U+0218 to U+021B) and the later Cyrillic ones (U+048A to U+04BF)
+    function isSmallOfPair(code as integer) as boolean
+        if (code >= 536 and code <= 539) or (code >= 1162 and code <= 1215) then return code mod 2 = 1
+        if (code >= 256 and code <= 311) or (code >= 330 and code <= 375) then return code mod 2 = 1 and code <> 305
+        return ((code >= 313 and code <= 328) or (code >= 377 and code <= 382)) and code mod 2 = 0
+    end function
+
+end namespace

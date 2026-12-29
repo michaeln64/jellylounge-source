@@ -1,0 +1,53 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const STAR_SIZE = 28
+const BADGE_HEIGHT = 32
+const PADDING = 9
+
+sub init()
+    m.look = theme.builtIn()
+    m.top.update({ layoutDirection: "horiz", vertAlignment: "center", itemSpacings: [14] })
+end sub
+
+' Only what's known is drawn, because empty words would still take up room
+sub draw()
+    m.top.removeChildrenIndex(m.top.getChildCount(), 0)
+    facts = m.top.facts
+    if facts.stars > 0 then addStars(facts.stars)
+    for each fact in facts.words
+        words = theme.readable(fact)
+        if words <> ""
+            if m.top.getChildCount() > 0 then addWords("|", m.look.colors.faintText)
+            addWords(words, m.look.colors.softText)
+        end if
+    end for
+    if facts.rating <> "" then addBadge(facts.rating, "badge", m.look.colors.ratingFrame, Weight.REGULAR)
+    for each words in facts.quality
+        addBadge(words, "label", m.look.colors.glass, Weight.SEMI_BOLD)
+    end for
+end sub
+
+sub addStars(count as integer)
+    stars = m.top.createChild("Group")
+    for i = 0 to 4
+        star = stars.createChild("Poster")
+        star.update({ uri: "pkg:/images/icon-star-empty.png", width: STAR_SIZE, height: STAR_SIZE, translation: [i * STAR_SIZE, 0] })
+        if i < count then star.uri = "pkg:/images/icon-star-full.png"
+    end for
+end sub
+
+sub addWords(words as string, color as string)
+    label = m.top.createChild("Label")
+    theme.styleText(label, m.look.textSizes.facts, color)
+    theme.write(label, words)
+end sub
+
+sub addBadge(words as string, picture as string, color as string, weight as string)
+    back = m.top.createChild("Poster")
+    label = back.createChild("Label")
+    theme.styleText(label, m.look.textSizes.badge, m.look.colors.text, weight)
+    theme.write(label, words)
+    label.update({ height: BADGE_HEIGHT, vertAlign: "center", translation: [PADDING, 0] })
+    back.update({ uri: `pkg:/images/${picture}.9.png`, blendColor: color, width: label.boundingRect().width + PADDING * 2, height: BADGE_HEIGHT })
+end sub

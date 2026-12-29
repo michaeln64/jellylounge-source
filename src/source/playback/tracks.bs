@@ -1,0 +1,450 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/facts.bs"
+import "pkg:/source/playback/languages.bs"
+import "pkg:/source/playback/names.bs"
+import "pkg:/source/playback/stream.bs"
+
+' What somebody wants to hear when they haven't chosen anything, or a language's id
+enum SoundWish
+    SERVER = ""
+    ORIGINAL = "original"
+end enum
+
+enum SubtitleWish
+    SERVER = ""
+    NONE = "none"
+end enum
+
+' Which sound and subtitles a title has, and which of them to start with.
+namespace playback
+
+    const NO_TRACK = -1
+    const MORE_TRACKS = -2
+    const FULL_SHARE = 0.4
+    ' Even quiet films have more, and signs alone rarely do
+    const LINES_A_MINUTE = 2
+    ' In English, German, French, Spanish and Italian
+    const COMMENTARY = ["comment", "komment", "coment"]
+
+    ' { audio, subtitles }, each a list in the file's order: { index, title, note, language, ... }
+    ' With the title's id, the text ones have a path to get them from the server
+    function tracksOf(source as object, itemId = "" as string) as object
+        found = { audio: [], subtitles: [] }
+        if type(source.MediaStreams) <> "roArray" then return found
+        for each stream in source.MediaStreams
+            if stream.Type = "Audio"
+                found.audio.push(playback.audioTrack(stream))
+            else if stream.Type = "Subtitle"
+                track = playback.subtitleTrack(stream)
+                if itemId <> "" then track.path = playback.wordsPath(stream, itemId, textOrNothing(source.Id))
+                found.subtitles.push(track)
+            end if
+        end for
+        playback.numberTwins(found.audio)
+        playback.numberSubtitles(found.subtitles)
+        return found
+    end function
+
+    function audioTrack(stream as object) as object
+        track = playback.newTrack(stream)
+        track.isOriginal = stream.IsOriginal = true
+        track.isExtra = playback.mentions(stream.Title, playback.COMMENTARY) or playback.mentions(stream.Title, ["descri"])
+        track.note = media.joined([playback.layoutOf(stream.Channels), track.name])
+        return track
+    end function
+
+    ' The server has to draw subtitles that are pictures into the film. The rest are { url } for Roku to draw
+    function subtitleTrack(stream as object) as object
+        track = playback.newTrack(stream)
+        areSigns = playback.hasWord(stream.Title, ["sign", "signs", "song", "songs", "lyrics", "karaoke"])
+        track.isForced = stream.IsForced = true or areSigns or playback.mentions(stream.Title, ["forced", "foreign"])
+        track.isForHardOfHearing = stream.IsHearingImpaired = true or playback.mentions(stream.Title, ["sdh", "hearing", "closed caption"]) or playback.hasWord(stream.Title, ["cc"])
+        ' Dubtitles follow the words of a dub, which aren't the ones in the original
+        track.isForDub = playback.mentions(stream.Title, ["dubtitle"])
+        track.isExtra = playback.mentions(stream.Title, playback.COMMENTARY)
+        track.isPicture = stream.IsTextSubtitleStream <> true
+        ' Still in the list we keep, as Roku counts the ones in the file and so do we
+        track.isUnreadable = not track.isPicture and playback.isWithoutLetters(track.language)
+        track.isBeside = stream.IsExternal = true
+        ' Only SubRip inside the file, which Roku reads by itself. A styled track in the same file isn't one of these
+        track.isInFile = stream.Codec = "subrip" and not track.isBeside
+        kind = ""
+        if track.isForced and not areSigns
+            kind = tr("Only other languages")
+            if playback.mentions(stream.Title, ["foreign"]) then track.name = ""
+        else if track.isForHardOfHearing
+            kind = tr("With sounds described")
+        end if
+        track.note = media.joined([kind, track.name])
+        track.path = ""
+        return track
+    end function
+
+    ' The server only offers an address for some of these, though it can send every one as plain text
+    function wordsPath(stream as object, itemId as string, sourceId as string) as string
+        if stream.IsTextSubtitleStream <> true or stream.IsExternalUrl = true or sourceId = "" or not isWhole(stream.Index) then return ""
+        return `/Videos/${itemId}/${sourceId}/Subtitles/${stream.Index}/0/Stream.srt`
+    end function
+
+    function newTrack(stream as object) as object
+        language = playback.languageId(stream.Language)
+        inFile = language
+        if language = "" then language = playback.languageInName(stream.Title)
+        name = playback.tidyName(stream.Title, language)
+        title = playback.languageTitle(language)
+        if title = "" then title = textOrNothing(stream.LocalizedLanguage)
+        if title = "" and name <> ""
+            title = name
+            name = ""
+        end if
+        if title = "" then title = tr("Unknown language")
+        return { index: stream.Index, title: title, name: name, language: language, languageInFile: inFile, isDefault: stream.IsDefault = true }
+    end function
+
+    function layoutOf(count as dynamic) as string
+        if not isWhole(count) or count < 1 then return ""
+        if count = 1 then return tr("Mono")
+        if count = 2 then return tr("Stereo")
+        if count = 6 then return "5.1"
+        if count = 8 then return "7.1"
+        return ""
+    end function
+
+    function mentions(name as dynamic, words as object) as boolean
+        if not isText(name) then return false
+        for each word in words
+            if instr(1, lcase(name), word) > 0 then return true
+        end for
+        return false
+    end function
+
+    ' The index of the sound to start with. The item is the film, or an episode's show
+    function audioToStart(tracks as object, source as object, wanted as string, item as object) as integer
+        if wanted = SoundWish.ORIGINAL
+            for each track in tracks
+                if track.isOriginal and not track.isExtra then return track.index
+            end for
+            for each language in playback.originalLanguages(item)
+                best = playback.bestAudio(tracks, language)
+                if best <> playback.NO_TRACK then return best
+            end for
+        else if wanted <> SoundWish.SERVER
+            best = playback.bestAudio(tracks, wanted)
+            if best <> playback.NO_TRACK then return best
+        end if
+        ' The server doesn't look at what a track is called, so its choice can be a commentary, and so can the first one
+        chosen = playback.withIndex(tracks, source.DefaultAudioStreamIndex)
+        if isValid(chosen) and not chosen.isExtra then return chosen.index
+        for each track in tracks
+            if not track.isExtra then return track.index
+        end for
+        if isValid(chosen) then return chosen.index
+        if tracks.count() > 0 then return tracks[0].index
+        return playback.NO_TRACK
+    end function
+
+    function bestAudio(tracks as object, language as string) as integer
+        best = playback.NO_TRACK
+        for each track in tracks
+            if track.language = language and not track.isExtra
+                if track.isDefault then return track.index
+                if best = playback.NO_TRACK then best = track.index
+            end if
+        end for
+        return best
+    end function
+
+    ' The wishes are { subtitles, areAlwaysOn, isRokuShowing, rokuLanguage, accountLanguage, screenLanguage }. The Roku's own
+    ' caption settings count when somebody hasn't chosen anything in the app
+    function subtitlesToStart(tracks as object, source as object, wishes as object, spoken as string) as integer
+        if wishes.subtitles = SubtitleWish.NONE then return playback.NO_TRACK
+        if wishes.subtitles = SubtitleWish.SERVER
+            chosen = playback.withIndex(tracks, source.DefaultSubtitleStreamIndex)
+            if playback.isStray(chosen, wishes, spoken)
+                best = playback.bestSubtitles(tracks, playback.languageId(wishes.screenLanguage))
+                if best <> playback.NO_TRACK then return best
+            end if
+            ' The server doesn't look at what a track is called, so its choice can be a commentary
+            if isValid(chosen) and not chosen.isExtra and not chosen.isUnreadable then return chosen.index
+            if isValid(chosen) then return playback.bestSubtitles(tracks, chosen.language)
+            if not wishes.isRokuShowing then return playback.NO_TRACK
+            best = playback.bestSubtitles(tracks, playback.languageId(wishes.rokuLanguage))
+            if best = playback.NO_TRACK then best = playback.bestSubtitles(tracks, spoken)
+            return best
+        end if
+        ' Someone who follows what's said still needs the lines in other languages
+        if spoken = wishes.subtitles and not wishes.areAlwaysOn then return playback.forcedSubtitles(tracks, spoken)
+        return playback.bestSubtitles(tracks, wishes.subtitles)
+    end function
+
+    ' With no language in somebody's account, the server starts any file that's beside the film, whatever language it's in
+    function isStray(chosen as dynamic, wishes as object, spoken as string) as boolean
+        if not isValid(chosen) or not chosen.isBeside or chosen.isDefault or chosen.isForced then return false
+        if wishes.accountLanguage <> "" then return false
+        return chosen.language <> spoken and chosen.language <> playback.languageId(wishes.screenLanguage)
+    end function
+
+    function bestSubtitles(tracks as object, language as string) as integer
+        ranked = playback.rankedSubtitles(tracks, language)
+        if ranked.count() = 0 then return playback.NO_TRACK
+        return ranked[0]
+    end function
+
+    ' The indexes of the ones that could do for a language, the best first
+    function rankedSubtitles(tracks as object, language as string) as object
+        ranked = []
+        if language = "" then return ranked
+        for i = 0 to tracks.count() - 1
+            track = tracks[i]
+            if not track.isExtra and not track.isUnreadable and (track.language = language or track.language = "")
+                ranked.push({ index: track.index, order: playback.faultsOf(track) * 1000 + i })
+            end if
+        end for
+        ranked.sortBy("order")
+        indexes = []
+        for each track in ranked
+            indexes.push(track.index)
+        end for
+        return indexes
+    end function
+
+    ' Each fault outweighs all that are smaller. A track in the file that the Roku can read is there at once and in time with
+    ' the film. The server is quick with one beside it, and can need a while to take out any other. A track that doesn't say its
+    ' language comes after all that do. One that leaves out most of what's said is better than nothing, and a commentary isn't
+    function faultsOf(track as object) as integer
+        faults = 0
+        if not track.isDefault then faults += 1
+        if track.isBeside
+            faults += 2
+        else if not track.isInFile
+            faults += 4
+        end if
+        if track.isForHardOfHearing or track.isForDub then faults += 8
+        if track.isPicture then faults += 16
+        if track.language = "" then faults += 32
+        if track.isForced then faults += 64
+        if track.isUnreadable then faults += 128
+        return faults
+    end function
+
+    ' True when the next one is as good as the first, as far as anybody can tell from outside
+    function areAlike(tracks as object, indexes as object) as boolean
+        if indexes.count() < 2 then return false
+        return playback.faultsOf(playback.withIndex(tracks, indexes[0])) = playback.faultsOf(playback.withIndex(tracks, indexes[1]))
+    end function
+
+    ' The ones to go on to when the first turns out to be empty or not to load
+    function subtitlesToTry(tracks as object, first as integer) as object
+        track = playback.withIndex(tracks, first)
+        if not isValid(track) or track.isPicture then return []
+        list = [first]
+        if track.isForced then return list
+        for each index in playback.rankedSubtitles(tracks, track.language)
+            other = playback.withIndex(tracks, index)
+            if index <> first and not other.isPicture and not other.isForced then list.push(index)
+        end for
+        return list
+    end function
+
+    ' The place of the best one that's here and has enough lines for a film of this length, or NO_TRACK. Those that are still on
+    ' their way are -1. Until the wait is over, they count when they're better
+    function firstReady(lines as object, seconds as integer, isWaitOver as boolean) as integer
+        for i = 0 to lines.count() - 1
+            if lines[i] < 0 and not isWaitOver then return playback.NO_TRACK
+            if lines[i] > 0 and lines[i] >= seconds / 60 * playback.LINES_A_MINUTE then return i
+        end for
+        return playback.NO_TRACK
+    end function
+
+    ' The place of the first one with about as many lines as the longest. A track with only the signs in it has far fewer
+    function firstFull(lines as object) as integer
+        most = 0
+        for each count in lines
+            if count > most then most = count
+        end for
+        if most = 0 then return playback.NO_TRACK
+        for i = 0 to lines.count() - 1
+            if lines[i] >= most * playback.FULL_SHARE then return i
+        end for
+        return playback.NO_TRACK
+    end function
+
+    ' Roku's own name for subtitles inside the film, which it can show without the server taking them out first. Empty
+    ' unless its list and the server's agree
+    function nameInFile(tracks as object, index as integer, listed as object) as string
+        ours = []
+        for each track in tracks
+            if track.isInFile then ours.push(track)
+        end for
+        theirs = []
+        for each track in listed
+            if left(track.TrackName ?? "", 4) = "mkv/" then theirs.push(track)
+        end for
+        if ours.count() <> theirs.count() then return ""
+        for i = 0 to ours.count() - 1
+            if ours[i].index = index
+                if playback.languageId(theirs[i].Language) <> ours[i].languageInFile then return ""
+                return theirs[i].TrackName
+            end if
+        end for
+        return ""
+    end function
+
+    ' Roku puts a mark of its own in front of the address it was given. Asked for without it, it shows the first ones on its list
+    function nameOnList(url as string, listed as object) as string
+        for each track in listed
+            name = track.TrackName ?? ""
+            if name.endsWith(url) then return name
+        end for
+        return url
+    end function
+
+    ' Whether Roku can get on with what's in the file. Without subtitles it's ready for the first ones that somebody turns on
+    function isReadFromFile(tracks as object, index as integer, stream as object) as boolean
+        if stream.method <> PlayMethod.DIRECT or stream.format <> "mkv" then return false
+        chosen = playback.withIndex(tracks, index)
+        if isValid(chosen) then return chosen.isInFile
+        for each track in tracks
+            if track.isInFile then return true
+        end for
+        return false
+    end function
+
+    ' The server's own copies of the subtitles, for Roku to choose from. With any of them on its list, Roku shows the wrong ones out of
+    ' those in the file, so it only gets them for a film that starts with subtitles it can't read there. The tracks need the url that loadPlayer gives them.
+    ' One without letters is only the chosen one when somebody picked it in Roku's own menu, and a conversion goes on with it
+    function listedWords(stream as object, index as integer, subtitles as object, isFileUnread as boolean) as object
+        listed = []
+        if playback.isReadFromFile(subtitles, index, stream) and not isFileUnread then return listed
+        for each track in subtitles
+            if track.url <> "" and (not track.isUnreadable or track.index = index) then listed.push({ TrackName: track.url, Language: track.language, Description: track.title })
+        end for
+        return listed
+    end function
+
+    ' Which of the server's subtitles go by this name of Roku's
+    function indexOfName(tracks as object, current as string, listed as object) as integer
+        ' Counted, because nameInFile goes through the same list, and a second "for each" over a list can end the first one early
+        for i = 0 to tracks.count() - 1
+            track = tracks[i]
+            if not track.isPicture
+                name = playback.nameInFile(tracks, track.index, listed)
+                if name <> "" and name = current then return track.index
+                if track.url <> "" and current.endsWith(track.url) then return track.index
+            end if
+        end for
+        return playback.NO_TRACK
+    end function
+
+    function firstWords(tracks as object) as integer
+        for each track in tracks
+            if not track.isPicture and not track.isUnreadable then return track.index
+        end for
+        return playback.NO_TRACK
+    end function
+
+    function forcedSubtitles(tracks as object, language as string) as integer
+        for each track in tracks
+            if track.isForced and not track.isUnreadable and track.language = language then return track.index
+        end for
+        return playback.NO_TRACK
+    end function
+
+    function withIndex(tracks as object, index as dynamic) as dynamic
+        if not isWhole(index) then return invalid
+        for each track in tracks
+            if track.index = index then return track
+        end for
+        return invalid
+    end function
+
+    ' The best of those that look the same goes without a number, and the rest are spares. Ones that don't say their language
+    ' could well be in different ones
+    sub numberSubtitles(tracks as object)
+        ordered = []
+        for i = 0 to tracks.count() - 1
+            ordered.push({ index: i, order: playback.faultsOf(tracks[i]) * 1000 + i })
+        end for
+        ordered.sortBy("order")
+        best = []
+        for each place in ordered
+            best.push(tracks[place.index])
+        end for
+        playback.numberTwins(best)
+        for each track in tracks
+            track.isSpare = track.number > 1 and track.language <> ""
+        end for
+    end sub
+
+    ' What the list of subtitles says, as { lines, chosen }. The spares are behind a line of their own, which has the tick
+    ' when one of those is showing
+    function subtitleLines(tracks as object, chosen as integer) as object
+        off = { index: playback.NO_TRACK, title: tr("Off"), note: "" }
+        lines = []
+        hasSpares = false
+        for each track in tracks
+            if not track.isUnreadable
+                if track.isSpare then hasSpares = true else lines.push(track)
+            end if
+        end for
+        if not hasSpares
+            lines.unshift(off)
+            return { lines: lines, chosen: chosen }
+        end if
+        more = { index: playback.MORE_TRACKS, title: tr("More subtitles"), note: tr("Try these if the words come too early or too late") }
+        ticked = chosen
+        showing = playback.withIndex(tracks, chosen)
+        if isValid(showing) and showing.isSpare
+            more.note = showing.title
+            ticked = playback.MORE_TRACKS
+        end if
+        ' Near the top, because some films have thirty languages
+        lines.unshift(more)
+        lines.unshift(off)
+        return { lines: lines, chosen: ticked }
+    end function
+
+    function spareLines(tracks as object) as object
+        lines = []
+        for each track in tracks
+            if track.isSpare and not track.isUnreadable
+                place = tr("Inside the film")
+                if track.isBeside then place = tr("From a separate file")
+                if track.isPicture then place = tr("Drawn by the server, so it takes longer to start")
+                lines.push({ index: track.index, title: track.title, note: media.joined([track.note, place]) })
+            end if
+        end for
+        return lines
+    end function
+
+    ' Where a track is among the others of its kind, which is how Roku's player counts them
+    function placeOf(tracks as object, index as integer) as integer
+        for i = 0 to tracks.count() - 1
+            if tracks[i].index = index then return i
+        end for
+        return playback.NO_TRACK
+    end function
+
+    ' The sound to ask Roku for, out of the ones it lists. It leaves out what it can't play, such as TrueHD, and then every place after
+    ' that is another track's. So with a shorter list this goes by the track's number in the file, which is one more than the server's
+    ' index, or by the language when only one of the file's tracks is in it. Invalid when neither finds it
+    function soundOnList(tracks as object, index as integer, listed as object) as dynamic
+        wanted = playback.withIndex(tracks, index)
+        if not isValid(wanted) then return invalid
+        if listed.count() = tracks.count() then return listed[playback.placeOf(tracks, index)]
+        same = []
+        for each sound in listed
+            if playback.languageId(sound.Language) = wanted.languageInFile then same.push(sound)
+        end for
+        for each sound in same
+            if sound.Track = `${index + 1}` then return sound
+        end for
+        inLanguage = 0
+        for each track in tracks
+            if track.languageInFile = wanted.languageInFile then inLanguage++
+        end for
+        if inLanguage = 1 and same.count() = 1 then return same[0]
+        return invalid
+    end function
+
+end namespace

@@ -1,0 +1,49 @@
+import "pkg:/source/api/send.bs"
+import "pkg:/source/playback/tracks.bs"
+
+const LONGEST_MS = 180000
+' How long a better one has before one that's already here is shown
+const PATIENCE_MS = 5000
+const CHECK_MS = 500
+const MOST_TRACKS = 5
+
+sub init()
+    m.top.functionName = "lookAtTracks"
+end sub
+
+sub lookAtTracks()
+    look = m.top.look
+    port = createObject("roMessagePort")
+    transfers = []
+    places = {}
+    ' How many lines each has, or -1 until it's here
+    lines = []
+    for each track in look.tracks
+        if transfers.count() < MOST_TRACKS
+            transfer = api.start({ method: "GET", url: track.url, authorization: look.authorization }, port)
+            places[transfer.getIdentity().toStr()] = lines.count()
+            transfers.push(transfer)
+            lines.push(-1)
+        end if
+    end for
+
+    place = playback.NO_TRACK
+    waitingFor = lines.count()
+    timer = createObject("roTimespan")
+    while waitingFor > 0 and place = playback.NO_TRACK and timer.totalMilliseconds() < LONGEST_MS
+        message = wait(CHECK_MS, port)
+        if type(message) = "roUrlEvent"
+            count = 0
+            if message.getResponseCode() = 200 then count = message.getString().split("-->").count() - 1
+            lines[places[message.getSourceIdentity().toStr()]] = count
+            waitingFor--
+        end if
+        if look.isEager then place = playback.firstReady(lines, look.seconds, timer.totalMilliseconds() > PATIENCE_MS)
+    end while
+    if place = playback.NO_TRACK then place = playback.firstFull(lines)
+
+    for each transfer in transfers
+        transfer.asyncCancel()
+    end for
+    if place = playback.NO_TRACK then m.top.found = place else m.top.found = look.tracks[place].index
+end sub

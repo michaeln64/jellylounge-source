@@ -1,0 +1,77 @@
+import "pkg:/source/api/items.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/tiles.bs"
+import "pkg:/source/theme/text.bs"
+import "pkg:/source/titlePage/tiles.bs"
+
+namespace search
+
+    const ROW_SIZE = 24
+
+    function paths(words as string, userId as string) as object
+        asked = []
+        for each kind in ["Movie", "Series", "Episode", "BoxSet"]
+            asked.push(api.withQuery("/Items", {
+                userId: userId,
+                searchTerm: words,
+                includeItemTypes: kind,
+                recursive: "true",
+                limit: search.ROW_SIZE,
+                fields: "ChildCount",
+                enableImageTypes: "Primary,Backdrop,Thumb",
+                imageTypeLimit: 1,
+                enableTotalRecordCount: "false"
+            }))
+        end for
+        ' Much quicker than the server's own list of people
+        asked.push(api.withQuery("/Search/Hints", {
+            userId: userId,
+            searchTerm: words,
+            limit: search.ROW_SIZE,
+            includePeople: "true",
+            includeMedia: "false",
+            includeArtists: "false",
+            includeGenres: "false",
+            includeStudios: "false"
+        }))
+        return asked
+    end function
+
+    ' Something to pick from before anything's typed. They're different every time
+    function suggestionsPath(userId as string) as string
+        return api.withQuery("/Items", {
+            userId: userId,
+            includeItemTypes: "Movie,Series",
+            recursive: "true",
+            sortBy: "Random",
+            limit: 24,
+            enableImageTypes: "Primary,Backdrop,Thumb",
+            imageTypeLimit: 1
+        })
+    end function
+
+    ' [{ title, shape, tiles }] for the kinds that found something. Takes the answers to paths().
+    function rowsFor(answers as object) as object
+        collections = []
+        for each item in api.readItems(answers[3])
+            collections.push(media.collectionTile(item))
+        end for
+        people = []
+        for each person in api.readItems({ json: { Items: answers[4].json?.SearchHints } })
+            if person.Type = "Person" then people.push(titlePage.personTile(person, ""))
+        end for
+
+        rows = []
+        for each row in [
+                { title: tr("Movies"), shape: TileShape.POSTER, tiles: titlePage.posterTiles(api.readItems(answers[0])) },
+                { title: tr("Shows"), shape: TileShape.POSTER, tiles: titlePage.posterTiles(api.readItems(answers[1])) },
+                { title: tr("Episodes"), shape: TileShape.WIDE, tiles: titlePage.wideTiles(api.readItems(answers[2])) },
+                { title: tr("Collections"), shape: TileShape.SMALL_WIDE, tiles: collections },
+                { title: tr("People"), shape: TileShape.PERSON, tiles: people }
+            ]
+            if row.tiles.count() > 0 then rows.push(row)
+        end for
+        return rows
+    end function
+
+end namespace

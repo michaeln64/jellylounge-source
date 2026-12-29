@@ -1,0 +1,258 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/facts.bs"
+import "pkg:/source/media/tiles.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const INSET = 14
+const MESSAGE_INSET = 32
+const STRIP_HEIGHT = 98
+const BAR_HEIGHT = 10
+' Pictures the Roku still has are there within this many seconds, and shouldn't fade in again
+const AT_ONCE = 0.08
+
+sub init()
+    look = theme.builtIn()
+    m.colors = look.colors
+    m.captionSize = look.textSizes.label
+    for each id in ["rounded", "plain", "name", "picture", "over", "whenFocused", "ring"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.plain.blendColor = look.colors.tile
+    m.roomBelow = RoomBelow.CAPTION
+    m.bottom = 0
+    m.hasStrip = false
+    m.askedAt = 0
+    m.picture.observeField("loadStatus", "onPictureLoaded")
+    m.ring.blendColor = look.colors.highlight
+    theme.styleText(m.name, look.textSizes.body, look.colors.text)
+end sub
+
+sub onSizeChange()
+    width = m.top.width
+    height = m.top.height - m.roomBelow
+    ' How much of the height is for the picture depends on the title
+    if height <= 0 or width <= 0 or not isValid(m.shown) then return
+
+    m.plain.update({ width: width, height: height })
+    m.picture.update({ width: width, height: height, loadWidth: width, loadHeight: height })
+    m.name.update({ width: width - MESSAGE_INSET * 2, height: height - INSET * 2, translation: [MESSAGE_INSET, INSET] })
+    m.ring.update({ width: width, height: height })
+    if isValid(m.tick) then placeTick()
+    m.bottom = height
+    draw(m.shown)
+end sub
+
+' Looking for a picture that isn't there takes far longer than showing one that is, so this only runs for the sizes that have one
+sub roundCorners()
+    mask = `pkg:/images/rounded-${cint(m.top.width)}x${cint(m.bottom)}.png`
+    if m.rounded.maskUri = mask then return
+    m.rounded.maskUri = mask
+    m.plain.uri = mask
+end sub
+
+sub onPictureLoaded()
+    status = m.picture.loadStatus
+    if status <> "ready" and status <> "failed" then return
+    hasPicture = status = "ready" and m.picture.uri <> ""
+    if isValid(m.nameDelay) then m.nameDelay.control = "stop"
+    isAwaited = sayArrived()
+    if hasPicture and not isAwaited and upTime(0) - m.askedAt > AT_ONCE
+        fadeIn()
+    else
+        showPicture(hasPicture)
+    end if
+end sub
+
+' Drawing what's hidden behind the picture slows scrolling down
+sub showPicture(isCovered as boolean)
+    m.picture.opacity = 1
+    m.plain.visible = not isCovered and not m.hasStrip
+    m.name.visible = not isCovered
+end sub
+
+sub fadeIn()
+    if not isValid(m.fade)
+        m.fade = createObject("roSGNode", "Animation")
+        m.fade.update({ duration: 0.25, easeFunction: "linear" })
+        m.fade.createChild("FloatFieldInterpolator").update({ key: [0, 1], keyValue: [0, 1], fieldToInterp: "picture.opacity" })
+        m.top.appendChild(m.fade)
+        m.fade.observeField("state", "onFaded")
+    end if
+    m.picture.opacity = 0
+    m.fade.control = "start"
+end sub
+
+sub onFaded()
+    if m.fade.state = "stopped" and m.picture.loadStatus = "ready" then showPicture(true)
+end sub
+
+' True when the page is waiting for this picture, and so isn't showing yet
+function sayArrived() as boolean
+    arrivals = m.shown.arrivals
+    if not isValid(arrivals) then return false
+    m.shown.removeField("arrivals")
+    arrivals.missing--
+    return true
+end function
+
+' A name that's covered by its picture a moment later would only flicker
+sub waitWithName()
+    m.name.visible = false
+    if not isValid(m.nameDelay)
+        m.nameDelay = createObject("roSGNode", "Timer")
+        m.nameDelay.duration = 1
+        m.nameDelay.observeField("fire", "onNameDelay")
+    end if
+    m.nameDelay.control = "start"
+end sub
+
+sub onNameDelay()
+    m.name.visible = m.picture.loadStatus <> "ready"
+end sub
+
+sub onContentChange()
+    tile = m.top.itemContent
+    if not isValid(tile) or (isValid(m.shown) and m.shown.isSameNode(tile)) then return
+    hasJustChanged = isValid(m.shown) and m.shown.id = tile.id and m.shown.isWatched <> tile.isWatched
+    m.shown = tile
+    if tile.roomBelow <> m.roomBelow or m.bottom = 0
+        m.roomBelow = tile.roomBelow
+        onSizeChange()
+    else
+        draw(tile)
+    end if
+    showTick(tile.isWatched = true, hasJustChanged)
+end sub
+
+sub placeTick()
+    m.tick.translation = [m.top.width - 52, 12]
+end sub
+
+' Only made when it's needed, as most tiles never have one
+sub showTick(isWatched as boolean, hasJustChanged as boolean)
+    if not isValid(m.tick)
+        if not isWatched then return
+        m.tick = m.top.createChild("WatchedTick")
+    end if
+    placeTick()
+    m.tick@.show(isWatched, hasJustChanged)
+end sub
+
+sub draw(tile as object)
+    isPerson = tile.kind = "Person"
+    isRow = tile.kind = "Row"
+    isTitle = not isPerson and not isRow
+    m.hasStrip = tile.isContinued = true
+    m.rounded.visible = isTitle
+    ringPicture = "pkg:/images/ring.9.png"
+    if isPerson then ringPicture = "pkg:/images/circle-ring.png"
+    m.ring.uri = ringPicture
+    show("person", "PersonCard", isPerson)
+    show("rowCard", "RowCard", isRow)
+    show("glass", "Poster", m.hasStrip)
+    show("strip", "ContinueStrip", m.hasStrip)
+    show("words", "EpisodeWords", tile.roomBelow = RoomBelow.WORDS)
+    show("label", "TileLabel", isTitle and not m.hasStrip and tile.label <> "")
+    show("shade", "Poster", isTitle and not m.hasStrip and tile.label <> "")
+    show("bar", "Poster", isTitle and tile.watchedPart > 0)
+    show("caption", "Label", isTitle and tile.roomBelow = RoomBelow.CAPTION and tile.caption <> "")
+    if not isTitle
+        m.picture.uri = ""
+        if isPerson then showPerson(tile)
+        if isRow then showRowCard(tile)
+        return
+    end if
+
+    roundCorners()
+    size = [m.top.width, m.bottom]
+    ' The picture ends where the strip starts, and so does the line that says how far somebody got
+    height = m.bottom
+    if m.hasStrip
+        height -= STRIP_HEIGHT
+        m.glass.update({ width: size[0], height: size[1] })
+        m.strip.update({ size: size, tile: tile })
+    end if
+    isNewPicture = m.picture.uri <> tile.hdPosterUrl
+    ' A fade that's stopped can count as ended, and the end of a fade hides the backing. So it's stopped before the backing is shown
+    if isNewPicture and isValid(m.fade) then m.fade.control = "stop"
+    m.plain.visible = not m.hasStrip
+    m.picture.update({ height: height, loadHeight: height })
+    if isNewPicture
+        m.askedAt = upTime(0)
+        m.picture.opacity = 1
+        waitWithName()
+        m.picture.uri = tile.hdPosterUrl
+    else if m.picture.loadStatus = "ready"
+        showPicture(true)
+        sayArrived()
+    end if
+    if tile.hdPosterUrl = "" then showPicture(false)
+    ' For tiles without a picture, unless their label says it already
+    name = tile.title
+    if tile.label <> "" then name = ""
+    theme.write(m.name, name)
+
+    if isShown("words") then m.words.update({ size: size, episode: tile })
+    if isShown("label") then m.label.update({ size: size, tile: tile })
+    ' Dark enough behind words to read them, whatever the picture
+    if isShown("shade") then m.shade.update({ width: size[0], height: size[1] / 2, translation: [0, size[1] / 2] })
+    if isShown("bar")
+        m.bar.update({ width: size[0] * tile.watchedPart, translation: [0, height - 6], blendColor: m.colors.highlight })
+    end if
+    if isShown("caption")
+        m.caption.update({ width: size[0], translation: [0, size[1] + 12] })
+        theme.write(m.caption, tile.caption)
+    end if
+end sub
+
+' Parts that most tiles never need are only made for the ones that do
+sub show(name as string, component as string, isNeeded as boolean)
+    if isNeeded and not isValid(m[name])
+        part = createObject("roSGNode", component)
+        m[name] = part
+        dress(name, part)
+    end if
+    if isValid(m[name]) then m[name].visible = isNeeded
+end sub
+
+function isShown(name as string) as boolean
+    return isValid(m[name]) and m[name].visible
+end function
+
+sub dress(name as string, part as object)
+    if name = "person" or name = "rowCard" or name = "glass"
+        m.top.insertChild(part, 0)
+        if name = "person"
+            part.width = m.top.width
+            part.observeField("loadStatus", "onPhotoLoaded")
+        end if
+        if name = "glass" then part.uri = "pkg:/images/card.9.png"
+    else if name = "caption"
+        m.whenFocused.appendChild(part)
+        theme.styleText(part, m.captionSize, m.colors.text)
+    else if name = "bar"
+        part.update({ uri: "pkg:/images/label.9.png", height: BAR_HEIGHT })
+        m.rounded.appendChild(part)
+    else if name = "shade"
+        part.update({ uri: "pkg:/images/fade-down.png", blendColor: m.colors.shade, opacity: 0.8 })
+        ' Over the picture, and under the line that says how far somebody got
+        m.rounded.insertChild(part, 3)
+    else
+        m.over.appendChild(part)
+    end if
+end sub
+
+sub showPerson(tile as object)
+    m.person.person = tile
+    onPhotoLoaded()
+end sub
+
+sub onPhotoLoaded()
+    status = m.person.loadStatus
+    if status = "ready" or status = "failed" then sayArrived()
+end sub
+
+sub showRowCard(tile as object)
+    m.rowCard.update({ size: [m.top.width, m.bottom], title: tile.title, action: tile.name })
+end sub

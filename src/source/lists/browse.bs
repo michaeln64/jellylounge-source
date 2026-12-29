@@ -1,0 +1,127 @@
+import "pkg:/source/api/items.bs"
+import "pkg:/source/home/tiles.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/facts.bs"
+import "pkg:/source/media/pictures.bs"
+import "pkg:/source/media/tiles.bs"
+import "pkg:/source/theme/text.bs"
+import "pkg:/source/titlePage/info.bs"
+
+' Everything in a library, or everything from a network, a page at a time.
+namespace browse
+
+    const PAGE_SIZE = 60
+    ' Fills the screen more than twice, and shows much sooner than a whole page
+    const FIRST_PAGE_SIZE = 24
+    ' More titles than this, and the rest go on the end as they come
+    const MOST_PLACES = 5000
+
+    function sorts() as object
+        return [
+            { id: "added", title: tr("Recently Added") },
+            { id: "name", title: tr("A–Z") },
+            { id: "rating", title: tr("Top Rated") }
+        ]
+    end function
+
+    ' A request says which titles are wanted: { kind, sort, start, count }, and a libraryId, studios or
+    ' anything else to narrow it down by.
+    function pagePath(request as object, userId as string) as string
+        query = {
+            userId: userId,
+            includeItemTypes: request.kind,
+            recursive: "true",
+            startIndex: request.start,
+            limit: request.count,
+            fields: "ChildCount,Genres,Overview,Studios",
+            enableImageTypes: "Primary,Backdrop",
+            imageTypeLimit: 1,
+            sortBy: "DateCreated,SortName",
+            sortOrder: "Descending"
+        }
+        if isText(request.libraryId) then query.parentId = request.libraryId
+        if isText(request.studios) then query.studios = request.studios
+        if isValid(request.only) then query.append(request.only)
+
+        if request.sort = "name"
+            query.sortBy = "SortName"
+            query.sortOrder = "Ascending"
+        else if request.sort = "rating"
+            query.sortBy = "CommunityRating,SortName"
+        else if request.kind = "Series"
+            ' A show counts as new when it gets a new episode
+            query.sortBy = "DateLastContentAdded,DateCreated"
+        end if
+        return api.withQuery("/Items", query)
+    end function
+
+    ' Poster tiles that also know what the right-hand side of the page says about them
+    function tilesFor(answer as object) as object
+        tiles = []
+        for each item in api.readItems(answer)
+            tile = media.posterTile(item)
+            tile.facts = titlePage.factsOf(item)
+            tile.genres = titlePage.genres(item, 3, media.DOT)
+            tile.studio = media.studioOf(item)
+            tile.roomBelow = RoomBelow.NONE
+            tile.overview = textOrNothing(item.Overview)
+            tile.backdrop = titlePage.backdropOf(item)
+            if item.Type = "Episode" then browse.showAsEpisode(tile, item)
+            tiles.push(tile)
+        end for
+        return tiles
+    end function
+
+    ' A list starts with a place for every title, because one that gets longer while an arrow is held goes back to the top.
+    ' This is how many are still empty after the first page
+    function emptyPlaces(total as integer, asked as integer, found as integer) as integer
+        if found = 0 or total <= asked then return 0
+        if total > browse.MOST_PLACES then total = browse.MOST_PLACES
+        return total - found
+    end function
+
+    ' What's in a place until its title comes
+    function emptyTile() as object
+        tile = media.newTile({ Id: "", Name: "" }, invalid)
+        tile.append({ facts: media.newFacts([]), genres: "", studio: "", overview: "", backdropUri: "", roomBelow: RoomBelow.NONE })
+        tile.delete("picture")
+        return tile
+    end function
+
+    ' For each network, the page names its best rated shows. The answers have those first
+    function networkTiles(networks as object, answers as object) as object
+        tiles = []
+        for i = 0 to networks.count() - 1
+            shows = api.readItems(answers[i])
+            ' One tile, or none for a network without shows: home.networkTiles leaves those out
+            for each tile in home.networkTiles([networks[i]], [answers[i]])
+                names = []
+                tile.backdrop = invalid
+                for each show in shows
+                    names.push(show.Name)
+                    if not isValid(tile.backdrop) then tile.backdrop = media.backdrop(show.Id, show.BackdropImageTags)
+                end for
+                tile.overview = names.join(", ")
+                tile.facts = media.newFacts([tile.caption])
+                tile.append({ genres: "", studio: "", roomBelow: RoomBelow.NONE })
+                tiles.push(tile)
+            end for
+        end for
+        return tiles
+    end function
+
+    ' An episode's own picture is a wide one, so it gets its show's poster
+    sub showAsEpisode(tile as object, item as object)
+        tile.picture = media.pictureOf(item.SeriesId, "Primary", item.SeriesPrimaryImageTag)
+        tile.title = textOrNothing(item.SeriesName)
+        tile.caption = media.episodeName(item)
+        tile.facts.words.unshift(tile.caption)
+    end sub
+
+    function totalOf(answer as object) as integer
+        total = answer.json?.TotalRecordCount
+        if isWhole(total) then return total
+        return 0
+    end function
+
+end namespace

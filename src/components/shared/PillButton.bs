@@ -1,0 +1,30 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const PADDING = 32
+
+sub init()
+    m.look = theme.builtIn()
+    m.back = m.top.findNode("back")
+    m.edge = m.top.findNode("edge")
+    m.label = m.top.findNode("label")
+    theme.styleText(m.label, m.look.textSizes.body, m.look.colors.text, Weight.MEDIUM)
+end sub
+
+sub onButtonChange()
+    theme.write(m.label, m.top.button.title)
+    m.top.width = m.label.boundingRect().width + PADDING * 2
+    m.back.width = m.top.width
+    m.edge.width = m.top.width
+    draw()
+end sub
+
+sub draw()
+    m.back.blendColor = m.look.colors.glass
+    m.label.color = m.look.colors.text
+    if m.top.isFocused
+        m.back.blendColor = m.look.colors.highlight
+        m.label.color = m.look.colors.textOnHighlight
+    end if
+    m.edge.visible = not m.top.isFocused
+end sub

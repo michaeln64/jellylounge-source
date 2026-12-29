@@ -1,0 +1,127 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/playback/stream.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const THICKNESS = 10
+const KNOB = 26
+const RING = 38
+const PICTURE_WIDTH = 384
+const PICTURE_GAP = 74
+const NO_SHEET = -1
+
+sub init()
+    look = theme.builtIn()
+    m.width = 1920 - look.margins.side * 2
+    for each id in ["track", "done", "ring", "knob", "now", "left", "peek", "window", "edge", "moment"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.track.update({ width: m.width, height: THICKNESS, blendColor: look.colors.switchOff })
+    m.done.update({ height: THICKNESS, blendColor: look.colors.highlight })
+    m.ring.update({ width: RING, height: RING, loadWidth: RING, loadHeight: RING, blendColor: look.colors.highlight })
+    m.knob.update({ width: KNOB, height: KNOB, loadWidth: KNOB, loadHeight: KNOB, blendColor: look.colors.text })
+    m.edge.blendColor = look.colors.highlight
+    theme.styleText(m.now, look.textSizes.label, look.colors.text)
+    theme.styleText(m.left, look.textSizes.label, look.colors.secondaryText)
+    theme.styleText(m.moment, look.textSizes.heading, look.colors.text, Weight.SEMI_BOLD)
+    m.now.translation = [0, 26]
+    m.left.update({ width: 300, translation: [m.width - 300, 26] })
+    m.moment.width = PICTURE_WIDTH
+    m.top.observeField("focusedChild", "draw")
+    m.slots = []
+    for i = 0 to m.window.getChildCount() - 1
+        sheet = m.window.getChild(i)
+        sheet.observeField("loadStatus", "showSheet")
+        m.slots.push({ poster: sheet, number: NO_SHEET })
+    end for
+    showSheet()
+    draw()
+end sub
+
+sub draw()
+    share = 0
+    if m.top.length > 0 then share = m.top.position / m.top.length
+    if share > 1 then share = 1
+    x = m.width * share
+    m.done.width = x
+    ' A nine-patch can't be narrower than its corners
+    m.done.visible = x > THICKNESS
+    m.ring.visible = m.top.hasFocus()
+    m.ring.translation = [x - RING / 2, (THICKNESS - RING) / 2]
+    m.knob.translation = [x - KNOB / 2, (THICKNESS - KNOB) / 2]
+    m.now.text = playback.clock(m.top.position)
+    remaining = m.top.length - m.top.position
+    if remaining < 0 then remaining = 0
+    m.left.text = `-${playback.clock(remaining)}`
+    if m.top.length = 0 then m.left.text = ""
+
+    ' Not hidden, because Roku wouldn't get the picture ready
+    m.peek.opacity = 0
+    if not m.top.isScrubbing then return
+    m.peek.opacity = 1
+    m.moment.text = playback.clock(m.top.position)
+    if m.top.speed > 0 then m.moment.text = `${m.moment.text}  ${string(m.top.speed, "›")}`
+    if m.top.speed < 0 then m.moment.text = `${string(-m.top.speed, "‹")}  ${m.moment.text}`
+    nearest = x - PICTURE_WIDTH / 2
+    if nearest < 0 then nearest = 0
+    if nearest > m.width - PICTURE_WIDTH then nearest = m.width - PICTURE_WIDTH
+    m.peek.translation = [nearest, -PICTURE_GAP]
+end sub
+
+' Two sheets at most: the one on show, and the next one, which Roku gets ready behind it
+sub addSheet(number as integer, file as string)
+    slot = m.slots[0]
+    if slot.number = m.top.spot.sheet then slot = m.slots[1]
+    for each one in m.slots
+        if one.number = number then slot = one
+    end for
+    if slot.number = number and slot.poster.loadStatus <> "failed" then return
+    slot.number = number
+    ' Or Roku wouldn't try a file again that has the same name
+    slot.poster.uri = ""
+    slot.poster.uri = file
+    showSheet()
+end sub
+
+sub clearSheets()
+    for each slot in m.slots
+        slot.number = NO_SHEET
+        slot.poster.uri = ""
+    end for
+    showSheet()
+end sub
+
+' Roku only gets a picture ready while it's visible, so the other sheet is there but can't be seen
+sub showSheet()
+    hasPicture = false
+    for each slot in m.slots
+        isOnShow = slot.number = m.top.spot?.sheet and slot.poster.loadStatus = "ready"
+        slot.poster.opacity = 0
+        if isOnShow then slot.poster.opacity = 1
+        hasPicture = hasPicture or isOnShow
+    end for
+    m.edge.visible = hasPicture
+end sub
+
+' The window shows one picture of the sheet behind it
+sub placeSheet()
+    spot = m.top.spot
+    sheets = spot.sheets
+    height = cint(PICTURE_WIDTH * sheets.height / sheets.width)
+    width = PICTURE_WIDTH * sheets.across
+    m.window.clippingRect = [0, 0, PICTURE_WIDTH, height]
+    m.window.translation = [0, -height]
+    loaded = playback.sheetLoadSize(width, height * sheets.down)
+    for each slot in m.slots
+        slot.poster.update({
+            width: width,
+            height: height * sheets.down,
+            loadDisplayMode: "scaleToFit",
+            loadWidth: loaded[0],
+            loadHeight: loaded[1],
+            translation: [-spot.column * PICTURE_WIDTH, -spot.row * height]
+        })
+    end for
+    m.edge.update({ width: PICTURE_WIDTH, height: height, translation: [0, -height] })
+    showSheet()
+end sub

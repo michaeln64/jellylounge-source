@@ -1,0 +1,282 @@
+import "pkg:/components/shared/arrivals.bs"
+import "pkg:/components/shared/holding.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/tiles.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const HIGH_TOP = 150
+const HEADING_HEIGHT = 48
+const HEADING_GAP = 18
+const TILE_GAP = 18
+const BOX_WIDTH = 228
+' Enough for a list to be drawn and its pictures fetched, but too little to see. At 0 Roku skips it
+const UNSEEN = 0.01
+
+sub init()
+    m.look = theme.builtIn()
+    m.audioGuide = createObject("roAudioGuide")
+    m.spokenRow = -1
+    m.rowBefore = 0
+
+    m.top.itemComponentName = "Tile"
+    m.top.numRows = 3
+    m.top.vertFocusAnimationStyle = "fixedFocus"
+    m.top.rowFocusAnimationStyle = "floatingFocus"
+    ' Each tile draws its own ring
+    m.top.drawFocusFeedback = false
+    m.top.muteAudioGuide = true
+    m.top.rowTitleComponentName = "RowHeading"
+    m.top.rowLabelColor = m.look.colors.text
+    m.top.rowLabelFont = theme.fontOf(m.look.textSizes.body, Weight.MEDIUM)
+    m.top.itemSize = [1920, 0]
+    m.top.itemSpacing = [0, 20]
+    m.top.rowItemSpacing = [[TILE_GAP, 0]]
+    m.top.focusXOffset = [m.look.margins.side]
+    m.top.rowLabelOffset = [[m.look.margins.side, HEADING_GAP]]
+
+    for each id in ["lift", "fader", "lifting", "liftTo", "appear", "limit", "still"]
+        m[id] = m.top.findNode(id)
+    end for
+    watchForHold()
+    m.isLifted = false
+    m.lastRow = 0
+    m.lift.observeField("opacity", "onRowMove")
+    m.fader.observeField("opacity", "onAppear")
+    m.limit.observeField("fire", "comeUpAnyway")
+    m.top.observeField("arePicturesIn", "onPicturesIn")
+    m.isComing = false
+    m.top.observeField("currFocusRow", "onFocusRowMove")
+    m.top.observeField("currFocusRow", "onStep")
+    m.top.observeField("currFocusColumn", "onStep")
+    m.still.observeField("fire", "onStill")
+    m.top.observeField("rowItemFocused", "onTileFocused")
+    m.top.observeField("rowItemSelected", "onTileChosen")
+end sub
+
+sub showRows(content as object)
+    m.spokenRow = -1
+    hadRows = m.top.hasRows
+    hasRows = content.getChildCount() > 0
+    fit(content.getChildren(-1, 0), 0)
+    if hasRows and not hadRows
+        m.isComing = true
+        m.appear.control = "stop"
+        m.top.opacity = UNSEEN
+        awaitPictures(tilesInView(content))
+        m.limit.control = "start"
+    else if not hasRows
+        m.top.arePicturesIn = true
+    end if
+    m.top.content = content
+    ' The first title has the focus, with the box one step to the left of it if there is one
+    if not m.top.hasHeadings and hasRows and startsWithBox(content.getChild(0)) then m.top.jumpToRowItem = [0, 1]
+    onRowMove()
+end sub
+
+sub onStep()
+    m.top.isMoving = true
+    m.still.control = "stop"
+    m.still.control = "start"
+end sub
+
+sub onStill()
+    if isArrowHeld()
+        m.still.control = "start"
+    else
+        m.top.isMoving = false
+    end if
+end sub
+
+' At the end of the rows they've stopped, but rowItemFocused only catches up once the arrow comes up
+function isArrowHeld() as boolean
+    place = m.top.rowItemFocused
+    if place.count() <> 2 or not m.top.isInFocusChain() then return false
+    if place[0] <> cint(m.top.currFocusRow) then return true
+    column = m.top.currFocusColumn
+    return column >= 0 and place[1] <> cint(column)
+end function
+
+sub onPicturesIn()
+    if m.top.arePicturesIn and not m.top.isHeld then comeUp("")
+end sub
+
+sub comeUpAnyway()
+    if not m.top.isHeld then comeUp("")
+end sub
+
+' Takes something because Roku skips a function that takes nothing
+sub comeUp(_nothing as dynamic)
+    m.limit.control = "stop"
+    m.top.isHeld = false
+    if not m.isComing then return
+    m.isComing = false
+    m.appear.control = "start"
+end sub
+
+' Only the tiles that are sure to be on the screen, because the rest don't load until they are.
+' Measures down from lowTop, so a page sets that before it shows its rows
+function tilesInView(content as object) as object
+    tiles = []
+    sizes = m.top.rowItemSize
+    heights = m.top.rowHeights
+    firstLeft = m.top.focusXOffset[0]
+    listWidth = m.top.itemSize[0]
+    rowGap = m.top.itemSpacing[1]
+    top = m.top.lowTop
+    for i = 0 to content.getChildCount() - 1
+        size = sizes[i]
+        ' A row counts while at least a quarter of its tiles' height is on the screen. Its tiles start under its heading
+        if top + heights[i] - size[1] * 0.75 > 1080 then exit for
+        left = firstLeft
+        for each tile in content.getChild(i).getChildren(-1, 0)
+            ' The list's width for this row, which is an average when the row starts with a box
+            width = size[0]
+            if tile.kind = "Row" then width = BOX_WIDTH
+            if left + width > listWidth then exit for
+            tiles.push(tile)
+            left += width + TILE_GAP
+        end for
+        top += heights[i] + rowGap
+    end for
+    return tiles
+end function
+
+sub addRows(content as object)
+    rows = []
+    rows.append(m.top.content.getChildren(-1, 0))
+    oldCount = rows.count()
+    rows.append(content.getChildren(-1, 0))
+    fit(rows, oldCount)
+    place = m.top.rowItemFocused
+    if place.count() <> 2 or place[0] = 0
+        m.top.content.appendChildren(content.getChildren(-1, 0))
+        return
+    end if
+    ' When rows are added with the focus below the first row, Roku tells the row in focus that the list has lost it, and its ring stays hidden.
+    ' A list that's built again gets it right
+    all = createObject("roSGNode", "ContentNode")
+    all.appendChildren(rows)
+    m.top.content = all
+    returnTo(place)
+end sub
+
+' Puts the focus back after the rows have been swapped. That goes by way of the first row, and would look like somebody going down
+sub returnTo(place as object)
+    m.returningTo = place
+    m.top.jumpToRowItem = place
+end sub
+
+' Sets hasRows, and gives the list a size for every row. The rows before firstNew were fitted the last time
+sub fit(rows as object, firstNew as integer)
+    m.top.hasRows = rows.count() > 0
+    ' The old rows are still there, and without sizes Roku would draw them again with no height
+    if not m.top.hasRows then return
+    headings = []
+    sizes = []
+    heights = []
+    mixed = []
+    for each row in rows
+        hasHeading = m.top.hasHeadings and row.title <> "" and not (m.top.isFirstBare and headings.count() = 0)
+        headings.push(hasHeading)
+        heading = 0
+        if hasHeading then heading = HEADING_HEIGHT + HEADING_GAP
+        picture = m.look.tileSizes[row.shape]
+        height = picture[1] + row.getChild(0).roomBelow
+        heights.push(heading + height)
+        width = picture[0]
+        hasBox = startsWithBox(row)
+        if hasBox
+            ' The tiles of a row that was fitted before have their widths, and a long page has hundreds of them
+            if mixed.count() >= firstNew then narrowBox(row, width)
+            width = media.averageWidth(width, BOX_WIDTH, TILE_GAP)
+        end if
+        mixed.push(hasBox)
+        sizes.push([width, height])
+    end for
+    m.top.update({ showRowLabel: headings, rowItemSize: sizes, rowHeights: heights, variableWidthItems: mixed })
+end sub
+
+function startsWithBox(row as object) as boolean
+    return row.getChild(0).kind = "Row"
+end function
+
+' The box with a row's name on it has the same width in every row
+sub narrowBox(row as object, tileWidth as integer)
+    for each tile in row.getChildren(-1, 0)
+        width = tileWidth
+        if tile.kind = "Row" then width = BOX_WIDTH
+        ' Roku only reads this from a field that was added as a float
+        tile.addField("FHDItemWidth", "float", false)
+        tile.FHDItemWidth = width
+    end for
+end sub
+
+' Starts as soon as the focus leaves the first row, or is on its way back there
+sub onFocusRowMove()
+    row = m.top.currFocusRow
+    isLeaving = row >= 1 or row > m.lastRow
+    m.lastRow = row
+    if isLeaving = m.isLifted then return
+    m.isLifted = isLeaving
+    target = 0
+    if isLeaving then target = 1
+    m.lifting.control = "stop"
+    if m.top.isInFocusChain()
+        m.liftTo.keyValue = [m.lift.opacity, target]
+        m.lifting.control = "start"
+    else
+        m.lift.opacity = target
+    end if
+end sub
+
+sub onAppear()
+    m.top.opacity = m.fader.opacity
+end sub
+
+' Runs on every frame of a move between rows, so that what's above slides away with them
+sub onRowMove()
+    away = m.lift.opacity
+    if away < m.top.slid then away = m.top.slid
+    if away > 1 then away = 1
+    if away < 0 then away = 0
+    m.top.translation = [m.top.translation[0], m.top.lowTop + (HIGH_TOP - m.top.lowTop) * away]
+    if m.top.away <> away then m.top.away = away
+end sub
+
+sub onTileFocused()
+    focused = m.top.rowItemFocused
+    row = m.top.content.getChild(focused[0])
+    ' Roku can still name a row or a tile that has just gone
+    if not isValid(row) then return
+    tile = row.getChild(focused[1])
+    if not isValid(tile) then return
+    ' Under a first row without a box is the next one's box, but down leads to a title everywhere else
+    cameFrom = m.rowBefore
+    if isValid(m.returningTo) and focused[0] > 0
+        if focused[0] = m.returningTo[0] then cameFrom = focused[0]
+        m.returningTo = invalid
+    end if
+    m.rowBefore = focused[0]
+    if cameFrom = 0 and focused[0] > 0 and tile.kind = "Row" and not startsWithBox(m.top.content.getChild(0))
+        m.top.jumpToRowItem = [focused[0], 1]
+        return
+    end if
+    ' An episode's label is its show, and the caption has the episode's own name
+    name = tile.title
+    if tile.label <> "" then name = tile.label
+    words = `${name}. ${tile.caption}. ${tile.detail}`
+    if m.spokenRow <> focused[0] and row.title <> "" then words = `${row.title}. ${words}`
+    m.spokenRow = focused[0]
+    m.audioGuide.say(words, true, true)
+end sub
+
+sub onTileChosen()
+    chosen = m.top.rowItemSelected
+    tile = m.top.content.getChild(chosen[0])?.getChild(chosen[1])
+    if isValid(tile) then chooseTile(tile)
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    return takeOk(key, press)
+end function

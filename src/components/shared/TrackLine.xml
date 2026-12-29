@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One line of a TrackPanel: a language, what's different about it, and a tick when it's in use. -->
+<component name="TrackLine" extends="Group">
+  <script type="text/brighterscript" uri="TrackLine.bs" />
+  <interface>
+    <field id="itemContent" type="node" onChange="onContentChange" />
+    <field id="focusPercent" type="float" alias="ring.opacity" />
+    <field id="listHasFocus" type="boolean" alias="ring.visible" />
+  </interface>
+  <children>
+    <Poster id="back" uri="pkg:/images/row.9.png" width="600" height="84" />
+    <Poster id="ring" uri="pkg:/images/ring.9.png" width="600" height="84" opacity="0" />
+    <Label id="title" width="460" translation="[28, 0]" height="84" vertAlign="center" />
+    <Label id="note" width="460" translation="[28, 46]" />
+    <Poster id="tick" uri="pkg:/images/icon-tick.png" width="40" height="40" translation="[532, 22]" />
+  </children>
+</component>

@@ -1,0 +1,28 @@
+import "pkg:/source/theme/builtInTheme.bs"
+
+const RING = 6
+
+sub init()
+    m.photo = m.top.findNode("photo")
+    m.ring = m.top.findNode("ring")
+    m.ring.blendColor = theme.builtIn().colors.highlight
+    m.audioGuide = createObject("roAudioGuide")
+    m.top.observeField("focusedChild", "onFocusChange")
+end sub
+
+sub onSizeChange()
+    size = m.top.size
+    m.photo.size = size
+    m.ring.update({ width: size + RING * 2, height: size + RING * 2, translation: [0 - RING, 0 - RING] })
+end sub
+
+sub onFocusChange()
+    m.ring.visible = m.top.hasFocus()
+    if m.top.hasFocus() then m.audioGuide.say(`${tr("Account and settings")}. ${m.top.person}`, true, true)
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press or key <> "OK" then return false
+    m.top.pressed = true
+    return true
+end function

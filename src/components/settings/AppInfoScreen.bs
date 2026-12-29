@@ -1,0 +1,48 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+import "pkg:/source/website.bs"
+
+const TOP = 300
+const WORDS_WIDTH = 720
+const CARD_WIDTH = 440
+
+sub init()
+    look = theme.builtIn()
+    m.look = look
+    for each id in ["heading", "about", "name", "version", "words", "done", "website", "terms"]
+        m[id] = m.top.findNode(id)
+    end for
+    theme.styleText(m.heading, look.textSizes.title, look.colors.text, Weight.LIGHT)
+    theme.styleText(m.name, look.textSizes.title, look.colors.text, Weight.SEMI_BOLD)
+    theme.styleText(m.version, look.textSizes.heading, look.colors.lilac)
+    theme.styleText(m.words, look.textSizes.body, look.colors.softText)
+    m.heading.translation = [look.margins.side, look.margins.top]
+    m.about.translation = [look.margins.side, TOP]
+    m.version.translation = [0, 76]
+    m.words.update({ width: WORDS_WIDTH, translation: [0, 150] })
+    m.terms.translation = [1920 - look.margins.side - CARD_WIDTH, TOP]
+    m.website.translation = [m.terms.translation[0] - CARD_WIDTH - 40, TOP]
+    m.done.buttons = [{ id: "done", title: tr("Done") }]
+    m.done.observeField("pressed", "goBack")
+end sub
+
+sub onDetailsChange()
+    app = createObject("roAppInfo")
+    version = theme.fillIn(tr("Version {0}"), app.getVersion())
+    independent = theme.fillIn(tr("{0} is an independent app. It isn't made or endorsed by the Jellyfin project or by Roku."), app.getTitle())
+    agree = tr("By using it, you agree to the terms of use. Scan the code to read them. The privacy policy is on the website too.")
+    theme.write(m.heading, theme.capitals(tr("App information")))
+    theme.write(m.name, app.getTitle())
+    theme.write(m.version, version)
+    theme.write(m.words, independent + chr(10) + chr(10) + agree)
+    m.done.translation = [0, m.words.translation[1] + m.words.boundingRect().height + 48]
+    m.website.code = { picture: "qr-website", words: tr("Scan for help and more"), address: Website.HOME }
+    m.terms.code = { picture: "qr-terms", words: tr("Scan for the terms of use"), address: Website.TERMS }
+
+    places = theme.fillIn(tr("The website is {0}, and the terms of use are at {1}"), Website.HOME, Website.TERMS)
+    createObject("roAudioGuide").say(`${tr("App information")}. ${version}. ${independent} ${agree} ${places}`, false, true)
+end sub
+
+sub focusFirst()
+    m.done.setFocus(true)
+end sub

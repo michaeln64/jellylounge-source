@@ -1,0 +1,30 @@
+import "pkg:/source/theme/text.bs"
+
+' Whether to tell somebody that their server's titles are in letters a Roku doesn't have.
+namespace home
+
+    ' A few foreign films are nothing to bring up, whatever the size of the library
+    const FEWEST_UNREADABLE = 3
+    const UNREADABLE_SHARE = 0.2
+
+    ' The titles in rows of tiles, each of them once. A row's own box and its messages aren't titles
+    sub collectTitles(rows as object, names as object)
+        for each row in rows.getChildren(-1, 0)
+            for each tile in row.getChildren(-1, 0)
+                if tile.kind <> "" and tile.kind <> "Row" then names[tile.title] = true
+            end for
+        end for
+    end sub
+
+    ' The names are keys that come from the server, and a key called "count" would take the place of count()
+    function areUnreadable(names as object) as boolean
+        total = 0
+        unreadable = 0
+        for each name in names
+            total++
+            if theme.hasMissingLetters(name) then unreadable++
+        end for
+        return unreadable >= home.FEWEST_UNREADABLE and unreadable >= total * home.UNREADABLE_SHARE
+    end function
+
+end namespace

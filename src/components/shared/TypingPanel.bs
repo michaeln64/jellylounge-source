@@ -1,0 +1,104 @@
+import "pkg:/components/shared/keyboards.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+
+const BUTTON_GAP = 28
+const LONGEST = 200
+
+sub init()
+    m.buttons = m.top.findNode("buttons")
+    m.kind = ""
+    m.isSettling = false
+    m.settle = m.top.findNode("settle")
+    m.settle.observeField("fire", "onSettled")
+    m.buttons.observeField("pressed", "onButtonPressed")
+    m.top.observeField("focusedChild", "onFocusChange")
+    m.top.observeField("visible", "onVisibleChange")
+end sub
+
+sub onQuestionChange()
+    question = m.top.question
+    ' The second of two quick presses on the button lands on this next question, where it would press the shift key and spoil a password
+    if m.buttons.hasFocus()
+        m.isSettling = true
+        m.settle.control = "start"
+    end if
+    if question.kind <> m.kind then makeKeyboard(question.kind)
+    m.keyboard.text = question.text
+    m.keyboard.textEditBox.cursorPosition = len(question.text)
+    m.buttons.buttons = [{ id: "done", title: question.button }]
+    if m.top.isInFocusChain() then takeFocus()
+end sub
+
+' While it settles the panel keeps the focus itself, so that nothing on it is pressed
+sub takeFocus()
+    if m.isSettling
+        m.top.setFocus(true)
+    else
+        m.keyboard.setFocus(true)
+    end if
+end sub
+
+sub onSettled()
+    m.isSettling = false
+    if m.top.isInFocusChain() then takeFocus()
+end sub
+
+sub makeKeyboard(kind as string)
+    if isValid(m.keyboard) then m.top.removeChild(m.keyboard)
+    m.kind = kind
+    name = "DynamicKeyboard"
+    if kind = "address" then name = "AddressKeyboard"
+    m.keyboard = m.top.createChild(name)
+    keyboards.paint(m.keyboard, theme.builtIn())
+    field = m.keyboard.textEditBox
+    field.maxTextLength = LONGEST
+    ' Letter by letter, as none of these are words that Roku would know
+    field.voiceEntryType = "alphanumeric"
+    if kind = "password"
+        field.voiceEntryType = "password"
+        field.secureMode = true
+    end if
+    onVisibleChange()
+    m.buttons.translation = [0, m.keyboard.boundingRect().height + BUTTON_GAP]
+end sub
+
+' Roku only listens for one keyboard at a time
+sub onVisibleChange()
+    if isValid(m.keyboard) then m.keyboard.textEditBox.voiceEnabled = m.top.visible
+end sub
+
+sub onFocusChange()
+    if m.top.hasFocus() and isValid(m.keyboard) and not m.isSettling then m.keyboard.setFocus(true)
+end sub
+
+function takeKey(key as string) as boolean
+    return keyboards.takeKey(m.keyboard, key)
+end function
+
+sub onButtonPressed()
+    if m.isSettling then return
+    typed = m.keyboard.text
+    ' Handing a name over can bring the password's keyboard in before the next line here runs, and its kind with it
+    isPassword = (m.kind = "password")
+    ' A password doesn't stay on the page, nor in the field once the page has taken it
+    if isPassword then m.keyboard.text = ""
+    m.top.typed = typed
+    if isPassword then m.top.typed = ""
+end sub
+
+function onKeyEvent(key as string, isPressed as boolean) as boolean
+    if not isPressed then return false
+    ' Back still works, and goes to the page
+    if m.isSettling then return key <> "back"
+    if lcase(key) = "enter"
+        if not m.top.isPaused then onButtonPressed()
+    else if key = "down" and not m.buttons.hasFocus()
+        m.buttons.setFocus(true)
+    else if key = "up" and m.buttons.hasFocus()
+        m.keyboard.setFocus(true)
+    else
+        return takeKey(key)
+    end if
+    return true
+end function

@@ -1,0 +1,45 @@
+sub onDetailsChange()
+    m.isSorted = true
+    nameThePage(tr("Home rows"))
+    offerReset()
+    m.top.serverTask.observeField("homeRows", "onHomeRows")
+    load()
+end sub
+
+sub load()
+    m.notice.words = ""
+    setBusy(true)
+    ask("loadHomeRows", { profileId: m.top.details.profile.id })
+end sub
+
+sub onHomeRows(event as object)
+    answer = event.getData()
+    if not isForThisVisit(answer) then return
+    if hasProblem(answer) then return
+    if answer.lines.count() = 0 then m.notice.words = tr("Nothing here yet.")
+    showLines(answer.lines)
+end sub
+
+function aboutLine(line as object, focus as string) as string
+    if focus = "moving" then return tr("Press up or down to move this row, and OK to put it down.")
+    if focus = "handle" then return tr("Press OK to pick this row up.")
+    if line.isOn then return tr("This row is on your home screen. Press OK to take it off, or right to move it.")
+    return tr("This row isn't on your home screen. Press OK to add it.")
+end function
+
+sub onSwitched(_line as object)
+    keepRows()
+end sub
+
+sub onReordered()
+    keepRows()
+end sub
+
+sub keepRows()
+    keep({ rows: m.lines })
+end sub
+
+sub reset()
+    keep({ rows: [] })
+    load()
+end sub

@@ -1,0 +1,48 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/facts.bs"
+import "pkg:/source/theme/text.bs"
+
+namespace titlePage
+
+    ' The buttons for a title: [{ id, title, icon }], and a note, isMain and isOn for some. A show plays its next episode, when there is one,
+    ' and that's the one it marks as watched. Marking all of a show at once would be easy to do by accident.
+    ' Collections and people have none.
+    function actionsFor(item as object, nextEpisode as dynamic) as object
+        if item.Type <> "Movie" and item.Type <> "Episode" and item.Type <> "Series" then return []
+
+        actions = []
+        if item.Type = "Series"
+            if isValid(nextEpisode) then actions.push(titlePage.playButton(titlePage.playNext(nextEpisode)))
+        else if media.timeLeft(item) <> ""
+            actions.push(titlePage.playButton(tr("Resume"), media.timeLeft(item)))
+            actions.push({ id: "startOver", title: tr("Start over"), icon: "start-over" })
+        else
+            actions.push(titlePage.playButton(tr("Play")))
+        end if
+
+        if item.Type <> "Series"
+            actions.push(titlePage.watchedButton(item, tr("Watched"), tr("Mark watched")))
+        else if isValid(nextEpisode)
+            number = media.episodeNumber(nextEpisode)
+            actions.push(titlePage.watchedButton(nextEpisode, theme.fillIn(tr("{0} watched"), number), theme.fillIn(tr("Mark {0} watched"), number)))
+        end if
+        if item.Type = "Episode" and isText(item.SeriesId) then actions.push({ id: "show", title: tr("Go to show"), icon: "show" })
+        return actions
+    end function
+
+    function playButton(title as string, note = "" as string) as object
+        return { id: "play", title: title, note: note, icon: "play", isMain: true }
+    end function
+
+    function watchedButton(item as object, titleOn as string, titleOff as string) as object
+        if item.UserData?.Played = true then return { id: "unwatched", title: titleOn, icon: "tick", isOn: true }
+        return { id: "watched", title: titleOff, icon: "tick" }
+    end function
+
+    function playNext(episode as object) as string
+        number = media.episodeNumber(episode)
+        if media.timeLeft(episode) <> "" then return theme.fillIn(tr("Resume {0}"), number)
+        return theme.fillIn(tr("Play {0}"), number)
+    end function
+
+end namespace

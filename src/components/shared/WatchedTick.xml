@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The tick on a watched title's picture. When somebody takes it off, it turns white and then goes. -->
+<component name="WatchedTick" extends="Group">
+  <script type="text/brighterscript" uri="WatchedTick.bs" />
+  <interface>
+    <function name="show" />
+  </interface>
+  <children>
+    <Poster id="back" uri="pkg:/images/watched-circle.png" width="40" height="40">
+      <Poster id="tick" uri="pkg:/images/watched-tick.png" width="40" height="40" />
+    </Poster>
+    <Animation id="change" duration="0.9" easeFunction="linear">
+      <FloatFieldInterpolator id="changeTo" key="[0, 0.2, 0.7, 1]" fieldToInterp="back.opacity" />
+    </Animation>
+  </children>
+</component>

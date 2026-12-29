@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One of a title's actions: { title, note, icon, isMain, isOn }. The main one is a white pill. The others are an icon with
+     small words under it, in the accent colour when they're on. -->
+<component name="ActionButton" extends="RowButton">
+  <script type="text/brighterscript" uri="ActionButton.bs" />
+  <children>
+    <Poster id="back" />
+    <Poster id="ring" />
+    <Poster id="icon" />
+    <Label id="label" />
+    <Label id="note" height="72" vertAlign="center" />
+  </children>
+</component>

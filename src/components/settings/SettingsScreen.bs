@@ -1,0 +1,560 @@
+import "pkg:/components/shared/dialogs.bs"
+import "pkg:/source/api/signInProblem.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/playback/legacyAudio.bs"
+import "pkg:/source/settings/playbackChoices.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const PHOTO_SIZE = 110
+const PHOTO_TOP = 172
+const LIST_TOP = 318
+const ROW_STEP = 94
+const SECTION_HEADING = 38
+const SECTION_GAP = 26
+' How far down the line with the focus may be before the page scrolls
+const LOWEST_LINE = 1020
+const PIN_PANEL_TOP = 644
+' How long the line for removing somebody waits for its second press
+const SECONDS_TO_CONFIRM = 6
+' Seconds before a held arrow goes on, and between its steps after that
+const FIRST_STEP = 0.45
+const NEXT_STEPS = 0.14
+
+sub init()
+    look = theme.builtIn()
+    for each id in ["heading", "photo", "name", "signedInTo", "page", "list", "about", "pinPanel", "choices", "scroll", "scrollPage"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.look = look
+    m.audioGuide = createObject("roAudioGuide")
+    m.index = 0
+    m.rows = []
+    m.afterPin = ""
+    side = look.margins.side
+
+    theme.styleText(m.heading, look.textSizes.title, look.colors.text, Weight.LIGHT)
+    theme.styleText(m.name, look.textSizes.heading, look.colors.text, Weight.SEMI_BOLD)
+    theme.styleText(m.signedInTo, look.textSizes.label, look.colors.secondaryText)
+    m.heading.translation = [side, look.margins.top]
+    m.photo.size = PHOTO_SIZE
+    m.photo.translation = [side, PHOTO_TOP]
+    m.name.translation = [side + PHOTO_SIZE + 26, PHOTO_TOP + 14]
+    m.signedInTo.translation = [side + PHOTO_SIZE + 26, PHOTO_TOP + 64]
+    m.list.translation = [side, LIST_TOP]
+    m.pinPanel.translation = [m.about.translation[0], PIN_PANEL_TOP]
+    m.pinPanel.observeField("typed", "onPinTyped")
+    m.pinPanel.observeField("pressed", "onPinButton")
+    m.choices.observeField("chosen", "onChoice")
+    m.starHint = m.top.findNode("starHint")
+    m.again = m.top.findNode("again")
+    m.again.observeField("fire", "onHeldArrow")
+    m.step = 0
+    m.confirmTime = createObject("roSGNode", "Timer")
+    m.confirmTime.duration = SECONDS_TO_CONFIRM
+    m.confirmTime.observeField("fire", "forgetPress")
+end sub
+
+sub onDetailsChange()
+    m.profile = m.top.details.profile
+    showStarHint()
+    ' As it is now, and not as it was when they opened the app
+    for each profile in m.top.serverTask.profiles
+        if profile.id = m.profile.id then m.profile = profile
+    end for
+    m.top.serverTask.observeField("savedLock", "onSavedLock")
+    m.top.serverTask.observeField("profiles", "onProfiles")
+    theme.write(m.heading, theme.capitals(tr("Account and settings")))
+    theme.write(m.name, m.profile.userName)
+    theme.write(m.signedInTo, theme.fillIn(tr("Signed in to {0}"), m.profile.serverName))
+    m.photo.person = m.profile.userName
+    m.photo.uris = m.profile.pictures
+    addSections()
+    m.audioGuide.say(tr("Account and settings"), false, true)
+    speak()
+    m.top.isReady = true
+end sub
+
+' Their address can change while this page is open
+sub onProfiles()
+    for each profile in m.top.serverTask.profiles
+        if profile.id = m.profile.id then m.profile = profile
+    end for
+end sub
+
+function sections() as object
+    listed = [accountSection(), familySection(), playbackSection()]
+    ' With child lock on, the lists would only have part of what somebody chose
+    if not m.profile.isChildLocked then listed.push(homeSection())
+    listed.append(otherSections())
+    return listed
+end function
+
+function accountSection() as object
+    return {
+        title: tr("Your account"),
+        rows: [
+            { id: "switch", icon: "people", title: tr("Switch profile"), words: tr("Choose who's watching, or add somebody new.") }
+        ]
+    }
+end function
+
+function familySection() as object
+    pinWords = tr("Ask for six arrow presses, in an order only you know, before your profile opens on this Roku.")
+    if m.profile.isChildLocked
+        pinWords = tr("Asked for before anything changes on this page. This profile still opens without it.")
+    else if m.profile.hasPin
+        pinWords = tr("This Roku asks for your PIN before it opens your profile. Press OK to remove it.")
+    end if
+    lockWords = tr("Only show children's and family titles rated U, or the same in other countries. Put a PIN on the other profiles too, so children can't open those.")
+    if m.profile.isChildLocked then lockWords = tr("Only children's and family titles rated U show. Turning this off takes the PIN.")
+    lines = {
+        title: tr("Family safety"),
+        rows: [
+            { id: "pin", icon: "pin", title: tr("PIN"), words: pinWords, state: onOrOff(m.profile.hasPin) },
+            { id: "childLock", icon: "child", title: tr("Child lock"), words: lockWords, state: onOrOff(m.profile.isChildLocked) }
+        ]
+    }
+    if m.profile.isChildLocked then return lines
+    lines.rows.push({
+        id: "familyBanner",
+        icon: "family",
+        title: tr("Family friendly banner"),
+        words: tr("Keep the big banner on your home screen to titles rated 15 and below. Nothing else changes."),
+        state: onOrOff(m.profile.hasFamilyBanner)
+    })
+    return lines
+end function
+
+function playbackSection() as object
+    rows = [
+        { id: "audio", icon: "audio", title: tr("Audio"), words: tr("The language films and shows start in, such as the one they were made in. You can change it while you watch."), state: settings.choiceTitle(settings.audioChoices(), m.profile.audio) },
+        { id: "subtitles", icon: "subtitles", title: tr("Subtitles"), words: tr("The language of the subtitles that films and shows start with. They leave out what's spoken in that language already."), state: settings.choiceTitle(settings.subtitleChoices(), m.profile.subtitles) }
+    ]
+    if settings.isLanguage(m.profile.subtitles)
+        rows.push({ id: "subtitlesAlways", icon: "subtitles", title: tr("Always show subtitles"), words: tr("Show them even when people speak that language, as well as when they speak another one."), state: onOrOff(m.profile.subtitlesAlways = "on") })
+    end if
+    if playback.canSendDolby(createObject("roDeviceInfo"))
+        rows.push({ id: "legacyAudio", icon: "audio", title: tr("Legacy audio"), words: tr("For TVs that say they support Dolby but only play stereo. Turn this on if films have no sound, or you can't hear the voices. It's for everyone on this Roku."), state: onOrOff(playback.isLegacyAudioOn()) })
+    end if
+    return { title: tr("Playback"), rows: rows }
+end function
+
+function onOrOff(isOn as boolean) as string
+    if isOn then return tr("On")
+    return tr("Off")
+end function
+
+function homeSection() as object
+    return {
+        title: tr("Home screen"),
+        rows: [
+            { id: "homeRows", icon: "rows", title: tr("Home rows"), words: tr("Choose which libraries and collections are on your home screen, and put them in order.") },
+            { id: "homeNetworks", icon: "tv", title: tr("Networks"), words: tr("Choose which networks are on your home screen, and put them in order.") }
+        ]
+    }
+end function
+
+function otherSections() as object
+    return [
+        {
+            title: tr("Server"),
+            rows: [
+                { id: "addresses", icon: "server", title: tr("Addresses"), words: tr("Change your server's address, or add a second one for when the first one doesn't answer.") }
+            ]
+        },
+        {
+            title: "",
+            rows: [
+                {
+                    id: "remove",
+                    icon: "remove",
+                    title: tr("Remove user"),
+                    words: theme.fillIn(tr("Takes {0} off this Roku only. Their account and what they've watched stay on the server."), m.profile.userName),
+                    askAgain: theme.fillIn(tr("Press again to remove {0}"), m.profile.userName)
+                }
+            ]
+        },
+        {
+            title: "",
+            rows: [
+                { id: "appInfo", icon: "info", title: tr("App information"), words: tr("The version of the app, its terms of use, and its website.") }
+            ]
+        }
+    ]
+end function
+
+sub addSections()
+    if m.list.getChildCount() > 0 then m.list.removeChildrenIndex(m.list.getChildCount(), 0)
+    m.rows = []
+    top = 0
+    for each section in sections()
+        heading = m.list.createChild("Label")
+        theme.styleText(heading, m.look.textSizes.badge, m.look.colors.secondaryText, Weight.BOLD)
+        theme.write(heading, theme.capitals(section.title))
+        heading.translation = [0, top]
+        if section.title <> "" then top += SECTION_HEADING
+        for each button in section.rows
+            row = m.list.createChild("SettingsRow")
+            row.button = button
+            row.translation = [0, top]
+            m.rows.push(row)
+            top += ROW_STEP
+        end for
+        top += SECTION_GAP
+    end for
+    draw()
+end sub
+
+sub draw()
+    ' A line can go when an answer arrives, and by then the focus may be past the new end
+    if m.index >= m.rows.count() then m.index = m.rows.count() - 1
+    for i = 0 to m.rows.count() - 1
+        m.rows[i].isFocused = i = m.index
+    end for
+    m.about.about = m.rows[m.index].button
+end sub
+
+sub scrollToLine()
+    bottom = LIST_TOP + m.rows[m.index].translation[1] + ROW_STEP
+    top = 0
+    if bottom > LOWEST_LINE then top = LOWEST_LINE - bottom
+    if m.page.translation[1] = top then return
+    m.scroll.control = "stop"
+    m.scrollPage.keyValue = [m.page.translation, [0, top]]
+    m.scroll.control = "start"
+end sub
+
+' isMoving cuts off the line before, or a held arrow would leave them all to be read out
+sub speak(isMoving = false as boolean)
+    button = m.rows[m.index].button
+    m.audioGuide.say(`${button.title}. ${button.words}`, isMoving, true)
+end sub
+
+sub focusFirst()
+    m.list.setFocus(true)
+    ' The first time, the rows only come once this has the focus
+    if m.rows.count() > 0 then speak()
+end sub
+
+sub press()
+    if isPressTooSoon() then return
+    id = m.rows[m.index].button.id
+    if id = "switch"
+        openScreen("ProfilesScreen")
+    else if id = "pin"
+        changePin()
+    else if id = "childLock"
+        changeChildLock()
+    else if id = "familyBanner"
+        m.afterPin = ""
+        setBusy(true)
+        ask("saveBanner", { profileId: m.profile.id, isFamily: not m.profile.hasFamilyBanner })
+    else if id = "audio"
+        showChoices(tr("Audio"), settings.audioChoices(), m.profile.audio)
+    else if id = "subtitles"
+        showChoices(tr("Subtitles"), settings.subtitleChoices(), m.profile.subtitles)
+    else if id = "subtitlesAlways"
+        always = "on"
+        if m.profile.subtitlesAlways = "on" then always = ""
+        savePlayback({ subtitlesAlways: always })
+    else if id = "legacyAudio"
+        playback.setLegacyAudio(not playback.isLegacyAudioOn())
+        addSections()
+        m.audioGuide.say(m.rows[m.index].button.state, true, true)
+    else if id = "addresses"
+        doWithPin("addresses", tr("Use arrows to change the addresses"))
+    else if id = "homeRows"
+        openScreen("HomeRowsScreen", { profile: m.profile })
+    else if id = "homeNetworks"
+        openScreen("HomeNetworksScreen", { profile: m.profile })
+    else if id = "remove"
+        remove()
+    else if id = "appInfo"
+        openScreen("AppInfoScreen")
+    end if
+end sub
+
+' A child can open this page, so with child lock on these take the PIN too
+sub doWithPin(action as string, message as string)
+    if m.profile.isChildLocked
+        ' With an empty change, saveLock checks the PIN and leaves everything as it was
+        m.change = {}
+        m.afterPin = action
+        askForPin(message)
+    else
+        carryOut(action)
+    end if
+end sub
+
+sub carryOut(action as string)
+    if action = "addresses"
+        showAddresses()
+    else if action = "remove"
+        setBusy(true)
+        ask("signOut", { profileId: m.profile.id })
+    end if
+end sub
+
+sub showChoices(title as string, choices as object, chosen as string)
+    m.offered = choices
+    m.about.visible = false
+    m.starHint.visible = false
+    place = 0
+    for i = 0 to choices.count() - 1
+        choices[i].index = i
+        if choices[i].id = chosen then place = i
+    end for
+    m.choices.tracks = { title: title, lines: choices, chosen: place }
+    m.choices.visible = true
+    m.choices.setFocus(true)
+end sub
+
+sub hideChoices()
+    m.choices.visible = false
+    m.about.visible = true
+    m.starHint.visible = true
+    m.list.setFocus(true)
+end sub
+
+sub onChoice(event as object)
+    id = m.offered[event.getData()].id
+    changes = {}
+    ' The line's id is also the name the choice is saved under: audio or subtitles
+    changes[m.rows[m.index].button.id] = id
+    hideChoices()
+    savePlayback(changes)
+end sub
+
+sub savePlayback(changes as object)
+    m.afterPin = ""
+    setBusy(true)
+    ask("savePlayback", { profileId: m.profile.id, changes: changes })
+end sub
+
+' On the right, over the words about the line
+sub showAddresses()
+    m.about.visible = false
+    m.addresses = m.top.createChild("AddressesPanel")
+    m.addresses.serverTask = m.top.serverTask
+    m.addresses.observeField("goTo", "onAddressesGoTo")
+    m.addresses.setFocus(true)
+    m.addresses.details = { profileId: m.profile.id }
+end sub
+
+sub onAddressesGoTo(event as object)
+    m.top.goTo = event.getData()
+end sub
+
+sub hideAddresses()
+    m.top.removeChild(m.addresses)
+    m.addresses = invalid
+    m.about.visible = true
+    m.list.setFocus(true)
+    speak()
+end sub
+
+sub changePin()
+    m.afterPin = ""
+    if m.profile.isChildLocked
+        dialogs.say(tr("Child lock is on"), tr("Child lock needs the PIN. Turn child lock off first, and then you can remove the PIN."))
+    else if m.profile.hasPin
+        m.change = { isPinRemoved: true }
+        askForPin(tr("Use arrows to remove the PIN"))
+    else
+        m.change = {}
+        chooseNewPin(tr("Choose six arrows you'll remember"))
+    end if
+end sub
+
+sub changeChildLock()
+    m.afterPin = ""
+    m.change = { isChildLocked: not m.profile.isChildLocked }
+    if m.profile.isChildLocked
+        askForPin(tr("Use arrows to turn child lock off"))
+    else if m.profile.hasPin
+        askForPin(tr("Use arrows to turn child lock on"))
+    else
+        chooseNewPin(tr("Choose six arrows that children don't know"))
+    end if
+end sub
+
+sub askForPin(message as string)
+    m.isNewPin = false
+    m.starHint.words = tr("Forgotten PIN")
+    showPinPanel(tr("PIN"), message)
+end sub
+
+sub showPinPanel(title as string, message as string)
+    m.about.visible = false
+    m.pinPanel.question = { title: title, words: message }
+    m.pinPanel.visible = true
+    m.pinPanel.setFocus(true)
+end sub
+
+' Somebody who came from "Who's watching?" to edit a profile has just chosen who they are
+sub showStarHint()
+    m.starHint.words = tr("Switch user")
+    if m.top.details.isEditing = true then m.starHint.words = tr("Continue to profile")
+end sub
+
+sub hidePinPanel()
+    m.pinPanel.visible = false
+    m.about.visible = true
+    m.starHint.visible = true
+    showStarHint()
+    m.list.setFocus(true)
+end sub
+
+sub onPinTyped(event as object)
+    if m.top.isBusy then return
+    if m.isNewPin
+        takeNewPin(event.getData())
+    else
+        saveLock(event.getData())
+    end if
+end sub
+
+sub onPinButton(event as object)
+    if event.getData() = "options" and m.isNewPin then return
+    ' Back gives up whatever the PIN was for, also while the PIN is being checked
+    m.afterPin = ""
+    hidePinPanel()
+    if event.getData() = "options"
+        openScreen("SignInScreen", {
+            server: { address: m.profile.serverInUse, name: m.profile.serverName, signOnName: m.profile.signOnName },
+            userName: m.profile.userName,
+            forgottenPinFor: m.profile.id
+        })
+    end if
+end sub
+
+sub chooseNewPin(message as string)
+    m.change.delete("newPin")
+    m.isNewPin = true
+    m.starHint.visible = false
+    showPinPanel(tr("New PIN"), message)
+end sub
+
+' It has to be typed twice, because a slip would lock somebody out
+sub takeNewPin(typed as string)
+    if not isValid(m.change.newPin)
+        m.change.newPin = typed
+        showPinPanel(tr("New PIN"), tr("Use the same arrows once more"))
+    else if m.change.newPin = typed
+        saveLock("")
+    else
+        chooseNewPin(tr("Those two weren't the same. Choose six arrows"))
+    end if
+end sub
+
+sub saveLock(typed as string)
+    request = { profileId: m.profile.id, pin: typed }
+    request.append(m.change)
+    setBusy(true)
+    ask("saveLock", request)
+end sub
+
+sub onSavedLock(event as object)
+    saved = event.getData()
+    if not isForThisVisit(saved) then return
+    setBusy(false)
+    ' Back can have closed the panel before the answer came
+    if isValid(saved.problem) and not m.pinPanel.visible then return
+    if saved.problem = SignInProblem.TOO_MANY_PINS
+        askForPin(tr("Too many wrong tries. Wait a minute, then try again."))
+        return
+    else if isValid(saved.problem)
+        askForPin(tr("That's not the PIN. Try again."))
+        return
+    end if
+    m.profile = saved.profile
+    addSections()
+    hidePinPanel()
+    ' The action is forgotten before it's carried out, because the answer to any later save comes here too
+    action = m.afterPin
+    m.afterPin = ""
+    if action = ""
+        speak()
+    else
+        carryOut(action)
+    end if
+end sub
+
+sub remove()
+    row = m.rows[m.index]
+    if row.isSure
+        forgetPress()
+        doWithPin("remove", theme.fillIn(tr("Use arrows to remove {0}"), m.profile.userName))
+    else
+        row.isSure = true
+        ' A worn OK button can send two presses at once, so a second one right after the first doesn't count as a yes
+        m.sinceShown.mark()
+        m.confirmTime.control = "start"
+        m.audioGuide.say(row.button.askAgain, true, true)
+    end if
+end sub
+
+sub forgetPress()
+    m.confirmTime.control = "stop"
+    for each row in m.rows
+        if row.isSure then row.isSure = false
+    end for
+end sub
+
+sub onVisibleChange()
+    setBusy(false)
+    if m.rows.count() = 0 then return
+    forgetPress()
+    ' A save can be answered while another page covers this one, and onSavedLock passes that answer by
+    if m.top.visible then addSections()
+end sub
+
+' False at either end of the list
+function move() as boolean
+    target = m.index + m.step
+    if m.step = 0 or target < 0 or target >= m.rows.count() then return false
+    forgetPress()
+    m.index = target
+    draw()
+    scrollToLine()
+    speak(true)
+    return true
+end function
+
+sub onHeldArrow()
+    m.again.duration = NEXT_STEPS
+    ' A PIN, a list of choices or another page can have taken the focus before the arrow came up
+    if not m.list.hasFocus() or not move() then m.again.control = "stop"
+end sub
+
+function onKeyEvent(key as string, isPressed as boolean) as boolean
+    m.again.control = "stop"
+    if not isPressed then return false
+    if m.choices.visible
+        if key = "back" then hideChoices()
+        return true
+    else if key = "OK" and not isValid(m.addresses)
+        if not m.top.isBusy then press()
+        return true
+    else if key = "options"
+        ' The app then goes Home, as it does from other pages
+        if m.top.details.isEditing = true then return false
+        ' While somebody is being removed, "Who's watching?" could open with nobody on it
+        if m.top.isBusy then return true
+        ' From Home, three presses of the star lead to "Who's watching?"
+        openScreen("ProfilesScreen")
+        return true
+    else if isValid(m.addresses)
+        if key = "back" then hideAddresses()
+        return true
+    end if
+
+    m.step = 0
+    if key = "up" then m.step = -1
+    if key = "down" then m.step = 1
+    if not move() then return false
+    m.again.duration = FIRST_STEP
+    m.again.control = "start"
+    return true
+end function

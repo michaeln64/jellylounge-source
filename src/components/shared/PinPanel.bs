@@ -1,0 +1,84 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/settings/pinCode.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const PICTURE = [316, 56]
+const SMALL_PICTURE = [226, 40]
+const WIDTH = 692
+const DOT_SIZE = 32
+const DOT_STEP = 64
+' Always room for this many lines, so that nothing moves when the words change
+const LINES = 2
+
+sub init()
+    m.look = theme.builtIn()
+    for each id in ["icon", "title", "words", "dots", "afterLastPress"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.audioGuide = createObject("roAudioGuide")
+    m.arrows = ""
+    m.icon.update({ width: PICTURE[0], height: PICTURE[1], blendColor: m.look.colors.accent })
+    theme.styleText(m.title, m.look.textSizes.display, m.look.colors.text, Weight.LIGHT)
+    theme.styleText(m.words, m.look.textSizes.body, m.look.colors.softText)
+    m.title.width = WIDTH
+    m.words.update({ width: WIDTH, height: LINES * (m.look.textSizes.body * 1.2 + m.words.lineSpacing) })
+    for i = 0 to pinCode.PRESSES - 1
+        dot = m.dots.createChild("Poster")
+        dot.update({ uri: "pkg:/images/dot.png", width: DOT_SIZE, height: DOT_SIZE, translation: [i * DOT_STEP, 0] })
+    end for
+    m.top.itemSpacings = [36, 20, 30]
+    m.afterLastPress.observeField("fire", "onAllThere")
+    draw()
+end sub
+
+sub onIsSmallChange()
+    m.top.removeChild(m.title)
+    m.icon.update({ width: SMALL_PICTURE[0], height: SMALL_PICTURE[1], blendColor: m.look.colors.secondaryText })
+    m.words.update({ height: 0, horizAlign: "center" })
+    m.top.update({ horizAlignment: "center", itemSpacings: [26, 28] })
+end sub
+
+sub onQuestionChange()
+    startAgain()
+    theme.write(m.title, theme.capitals(m.top.question.title))
+    theme.write(m.words, m.top.question.words)
+    m.audioGuide.say(`${m.top.question.title}. ${m.top.question.words}`, true, true)
+end sub
+
+sub startAgain()
+    m.afterLastPress.control = "stop"
+    m.arrows = ""
+    draw()
+end sub
+
+sub draw()
+    for i = 0 to pinCode.PRESSES - 1
+        dot = m.dots.getChild(i)
+        dot.blendColor = m.look.colors.glass
+        if i < len(m.arrows) then dot.blendColor = m.look.colors.text
+    end for
+end sub
+
+' A moment to see the last dot
+sub onAllThere()
+    arrows = m.arrows
+    startAgain()
+    m.top.typed = arrows
+end sub
+
+function onKeyEvent(key as string, isPressed as boolean) as boolean
+    if not isPressed then return false
+    if key = "back" or key = "options"
+        startAgain()
+        m.top.pressed = key
+    else if pinCode.isArrow(key) and len(m.arrows) < pinCode.PRESSES
+        m.arrows += left(key, 1)
+        draw()
+        ' Says how many and not which, as others may be listening
+        m.audioGuide.say(`${len(m.arrows)}`, true, true)
+        if len(m.arrows) = pinCode.PRESSES then m.afterLastPress.control = "start"
+    end if
+    ' The page underneath has its own use for these keys
+    return true
+end function

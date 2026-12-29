@@ -1,0 +1,5 @@
+' The app's own website. The QR codes in the pictures lead to these too, so a new address needs new pictures.
+enum Website
+    HOME = "michaeln64.github.io/jellylounge"
+    TERMS = "michaeln64.github.io/jellylounge/terms"
+end enum

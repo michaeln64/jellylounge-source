@@ -1,0 +1,27 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+sub init()
+    look = theme.builtIn()
+    m.name = m.top.findNode("name")
+    m.date = m.top.findNode("date")
+    m.overview = m.top.findNode("overview")
+    theme.styleText(m.name, look.textSizes.label, look.colors.text, Weight.SEMI_BOLD)
+    theme.styleText(m.date, look.textSizes.badge, look.colors.secondaryText)
+    theme.styleText(m.overview, look.textSizes.badge, look.colors.softText)
+end sub
+
+sub onSizeChange()
+    width = m.top.size[0]
+    bottom = m.top.size[1]
+    m.name.update({ width: width, translation: [0, bottom + 14] })
+    m.date.update({ width: width, translation: [0, bottom + 48] })
+    m.overview.update({ width: width, translation: [0, bottom + 82] })
+end sub
+
+sub onEpisodeChange()
+    episode = m.top.episode
+    theme.write(m.name, episode.title)
+    theme.write(m.date, episode.caption)
+    theme.write(m.overview, episode.overview ?? "")
+end sub

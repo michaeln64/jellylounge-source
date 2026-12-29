@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A notice in the middle, with the page dimmed behind it. Opened with dialogs.say. -->
+<component name="PopUp" extends="Group">
+  <script type="text/brighterscript" uri="PopUp.bs" />
+  <interface>
+    <!-- { title, words } -->
+    <field id="notice" type="assocarray" onChange="onNoticeChange" />
+    <!-- The app takes it away then -->
+    <field id="isClosed" type="boolean" />
+  </interface>
+  <children>
+    <Rectangle id="dim" width="1920" height="1080" opacity="0.5" />
+    <Group id="panel">
+      <Poster id="tint" uri="pkg:/images/panel.9.png" />
+      <Poster id="glow" uri="pkg:/images/panel-glow.9.png" />
+      <LayoutGroup id="column" itemSpacings="[16, 36]">
+        <Label id="title" wrap="true" maxLines="2" />
+        <Label id="words" wrap="true" lineSpacing="8" />
+        <ButtonList id="buttons" />
+      </LayoutGroup>
+    </Group>
+    <Animation id="appear" duration="0.2" easeFunction="linear">
+      <FloatFieldInterpolator key="[0, 1]" keyValue="[0, 1]" fieldToInterp="panel.opacity" />
+      <FloatFieldInterpolator key="[0, 1]" keyValue="[0, 0.5]" fieldToInterp="dim.opacity" />
+    </Animation>
+  </children>
+</component>

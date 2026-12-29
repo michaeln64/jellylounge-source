@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A QR code for a page of the app's website, with what it's for and its address underneath. It never gets the focus. -->
+<component name="QrCard" extends="Group">
+  <script type="text/brighterscript" uri="QrCard.bs" />
+  <interface>
+    <field id="width" type="integer" value="400" />
+    <!-- { picture, words, address }. The picture is one in the app that leads to that address, 232 by 232 -->
+    <field id="code" type="assocarray" onChange="onCodeChange" />
+  </interface>
+  <children>
+    <Poster id="card" uri="pkg:/images/panel.9.png" />
+    <Poster id="picture" loadDisplayMode="noScale" />
+    <Label id="words" horizAlign="center" wrap="true" lineSpacing="6" />
+    <Label id="address" horizAlign="center" />
+  </children>
+</component>

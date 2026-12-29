@@ -1,0 +1,168 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/playback/stream.bs"
+import "pkg:/source/playback/tracks.bs"
+
+' Moving to another place in the film: skipping, holding an arrow, and rewind and fast forward
+
+const SKIP_SECONDS = 10
+' Milliseconds
+const OK_AFTER_SKIP = 2000
+const TRY_SHEET_AGAIN = 2000
+' An arrow that's held goes further with each move, up to this
+const LONGEST_SKIP = 60
+const HOLD_DELAY = 0.45
+const HOLD_REPEAT = 0.16
+' How many of those repeats it takes before each move gets longer
+const REPEATS_PER_STEP = 6
+' In seconds. Looking for a place stops this far from the end
+const CLOSEST_TO_END = 5
+' How far rewind and fast forward go at each of their speeds, in every repeat
+const SPEEDS = [3, 9, 27]
+
+sub seekTo(seconds as integer)
+    m.position = seconds
+    m.line.position = seconds
+    m.hasSkipped = true
+    if isOutOfStep()
+        carryOn()
+        return
+    end if
+    m.video.seek = seconds
+    reportProgress()
+    stayFor()
+end sub
+
+function isOutOfStep() as boolean
+    return m.hasSkipped and playback.needsFreshStart(m.playing.method, playback.withIndex(m.playing.subtitles, m.playing.subtitleIndex))
+end function
+
+sub scrubBy(seconds as integer)
+    if not m.isScrubbing
+        m.isScrubbing = true
+        m.wasPaused = not m.isPlaying
+        m.target = m.position
+        if m.isPlaying then m.video.control = "pause"
+        m.line.isScrubbing = true
+        m.line.setFocus(true)
+        m.hide.control = "stop"
+    end if
+    m.target += seconds
+    if m.playing.length > 0 and m.target > m.playing.length - CLOSEST_TO_END then m.target = m.playing.length - CLOSEST_TO_END
+    if m.target < 0 then m.target = 0
+    m.line.position = m.target
+    showPicture(m.target, m.direction)
+end sub
+
+' Downloading a sheet of small pictures and getting it ready takes about a second, so the film brings along the one it's at
+sub getPictureReady()
+    if m.isScrubbing or not isValid(m.playing.sheets) then return
+    if formatJson(playback.sheetsNear(m.playing.sheets, m.position, 1)) <> formatJson(m.sheets) then showPicture(m.position, 1)
+end sub
+
+sub showPicture(seconds as integer, direction as integer)
+    sheets = m.playing.sheets
+    if not isValid(sheets) then return
+    spot = playback.pictureAt(sheets, seconds)
+    spot.sheets = sheets
+    m.line.spot = spot
+    nearby = playback.sheetsNear(sheets, seconds, direction)
+    if formatJson(nearby) = formatJson(m.sheets) and not isTimeToTryAgain() then return
+    m.sheets = nearby
+    m.sinceNoSheet = invalid
+    ask("loadSheets", { profileId: m.profile.id, id: m.playing.id, sourceId: m.playing.sourceId, width: sheets.width, sheets: nearby })
+end sub
+
+function isTimeToTryAgain() as boolean
+    return isValid(m.sinceNoSheet) and m.sinceNoSheet.totalMilliseconds() > TRY_SHEET_AGAIN
+end function
+
+sub onSheet(event as object)
+    answer = event.getData()
+    if not isForThisVisit(answer) or answer.id <> m.playing?.id then return
+    if answer.file = ""
+        m.sinceNoSheet = createObject("roTimespan")
+    else
+        m.line@.addSheet(answer.sheet, answer.file)
+    end if
+end sub
+
+' Somebody who skips and then presses OK means "here", also when it has already gone there by itself
+sub onSettled()
+    finishScrub()
+    m.sinceSettled = createObject("roTimespan")
+end sub
+
+function hasJustSettled() as boolean
+    return isValid(m.sinceSettled) and m.sinceSettled.totalMilliseconds() < OK_AFTER_SKIP
+end function
+
+sub finishScrub()
+    stopMoving()
+    if not m.isScrubbing then return
+    m.isScrubbing = false
+    m.line.isScrubbing = false
+    m.isPlaying = not m.wasPaused
+    seekTo(m.target)
+    if m.isPlaying and not m.isLoading then m.video.control = "resume"
+end sub
+
+sub cancelScrub()
+    stopMoving()
+    m.isScrubbing = false
+    m.line.isScrubbing = false
+    m.line.position = m.position
+    if not m.wasPaused then m.video.control = "resume"
+    stayFor()
+end sub
+
+sub stopMoving()
+    m.settle.control = "stop"
+    m.hold.control = "stop"
+    m.speed = 0
+    m.line.speed = 0
+end sub
+
+sub pressArrow(direction as integer)
+    stopMoving()
+    m.direction = direction
+    m.heldFor = 0
+    scrubBy(direction * SKIP_SECONDS)
+    m.hold.duration = HOLD_DELAY
+    m.hold.control = "start"
+end sub
+
+sub letGo()
+    if m.speed <> 0 or not m.isScrubbing then return
+    m.hold.control = "stop"
+    m.settle.control = "start"
+end sub
+
+' Each press goes faster, and one the other way turns round
+sub pressSpeed(direction as integer)
+    speed = 1
+    if m.speed <> 0 and m.direction = direction then speed = m.speed mod SPEEDS.count() + 1
+    stopMoving()
+    m.direction = direction
+    m.speed = speed
+    m.line.speed = speed * direction
+    m.hold.duration = HOLD_REPEAT
+    m.hold.control = "start"
+    scrubBy(direction * SPEEDS[speed - 1])
+end sub
+
+sub onHold()
+    ' A pop-up that opens while an arrow is down gets the release, and rewind and fast forward never wait for one
+    if not m.top.isInFocusChain()
+        cancelScrub()
+        return
+    end if
+    if m.speed <> 0
+        scrubBy(m.direction * SPEEDS[m.speed - 1])
+        return
+    end if
+    m.hold.duration = HOLD_REPEAT
+    m.heldFor++
+    distance = SKIP_SECONDS + (m.heldFor \ REPEATS_PER_STEP) * SKIP_SECONDS
+    if distance > LONGEST_SKIP then distance = LONGEST_SKIP
+    scrubBy(m.direction * distance)
+end sub

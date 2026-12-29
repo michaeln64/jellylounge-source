@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Finds a server. The words and the servers already in use are on the left, and the keyboard is on the right. -->
+<component name="ServerScreen" extends="TextScreen">
+  <script type="text/brighterscript" uri="ServerScreen.bs" />
+  <children>
+    <TypingPanel id="typing" />
+  </children>
+</component>

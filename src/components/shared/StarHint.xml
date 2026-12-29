@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Says what the star button is for, at the top right, and under it what instant replay is for. Either can be empty. It never
+     gets the focus. -->
+<component name="StarHint" extends="Group">
+  <script type="text/brighterscript" uri="StarHint.bs" />
+  <interface>
+    <field id="words" type="string" onChange="draw" />
+    <field id="replayWords" type="string" onChange="draw" />
+    <field id="replayOpacity" type="float" alias="replayPart.opacity" />
+  </interface>
+  <children>
+    <Poster id="star" uri="pkg:/images/star.png" />
+    <Label id="label" />
+    <Group id="replayPart">
+      <Poster id="replay" uri="pkg:/images/icon-start-over.png" />
+      <Label id="replayLabel" />
+    </Group>
+  </children>
+</component>

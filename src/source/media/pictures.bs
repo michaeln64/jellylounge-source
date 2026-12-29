@@ -1,0 +1,52 @@
+import "pkg:/source/api/items.bs"
+import "pkg:/source/isValid.bs"
+
+' Chooses which of a title's pictures to show. Each is { id, kind, tag }, or invalid.
+namespace media
+
+    ' An episode's own picture is a wide one. Anything else has a wide picture with its name on it,
+    ' or failing that its backdrop.
+    function widePicture(item as object) as dynamic
+        if item.Type = "Episode" and isValid(media.ownPicture(item, "Primary")) then return media.ownPicture(item, "Primary")
+        choices = [
+            media.ownPicture(item, "Thumb"),
+            media.pictureOf(item.ParentThumbItemId, "Thumb", item.ParentThumbImageTag),
+            media.backdrop(item.Id, item.BackdropImageTags),
+            media.backdrop(item.ParentBackdropItemId, item.ParentBackdropImageTags),
+            media.ownPicture(item, "Primary")
+        ]
+        for each choice in choices
+            if isValid(choice) then return choice
+        end for
+        return invalid
+    end function
+
+    function tallPicture(item as object) as dynamic
+        own = media.ownPicture(item, "Primary")
+        if isValid(own) then return own
+        return media.pictureOf(item.SeriesId, "Primary", item.SeriesPrimaryImageTag)
+    end function
+
+    function ownPicture(item as object, kind as string) as dynamic
+        return media.pictureOf(item.Id, kind, item.ImageTags?[kind])
+    end function
+
+    function firstPicture(items as object) as dynamic
+        for each item in items
+            picture = media.widePicture(item)
+            if isValid(picture) then return picture
+        end for
+        return invalid
+    end function
+
+    function backdrop(id as dynamic, tags as dynamic) as dynamic
+        if type(tags) <> "roArray" then return invalid
+        return media.pictureOf(id, "Backdrop", tags[0])
+    end function
+
+    function pictureOf(id as dynamic, kind as string, tag as dynamic) as dynamic
+        if not api.isId(id) or not isText(tag) then return invalid
+        return { id: id, kind: kind, tag: tag }
+    end function
+
+end namespace

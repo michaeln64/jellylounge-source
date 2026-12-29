@@ -1,0 +1,231 @@
+import "pkg:/components/tasks/tileContent.bs"
+import "pkg:/source/api/items.bs"
+import "pkg:/source/api/send.bs"
+import "pkg:/source/api/signInProblem.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/tiles.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/titlePage/actions.bs"
+import "pkg:/source/titlePage/info.bs"
+import "pkg:/source/titlePage/requests.bs"
+import "pkg:/source/titlePage/tiles.bs"
+
+' Sends the words and buttons as soon as they're known, and then the rows.
+sub loadTitle(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    connection = connectionOf(profile)
+
+    reached = invalid
+    if request.lastPlayed <> "" then reached = episodeReached(connection, request.lastPlayed, profile.userId)
+    if isValid(reached)
+        ' An episode's page goes along with whoever is watching, and so do the episodes on a show's
+        if request.kind = "Episode" then request.id = reached.Id
+        request.seasonId = ""
+    end if
+    page = askForTitle(connection, request, profile.userId)
+    if hasMovedOn(request) then return
+    if isValid(page.problem)
+        m.top.title = { visit: request.visit, problem: page.problem }
+        return
+    end if
+
+    info = page.info
+    if isValid(info.backdrop) then info.backdropUri = api.pictureUrl(connection.server, info.backdrop, theme.builtIn().bannerPicture)
+    if isValid(info.logo) then info.logoUri = api.logoUrl(connection.server, info.logo, theme.builtIn().logoPicture)
+    if isValid(info.photo) then info.photoUri = api.pictureUrl(connection.server, info.photo, theme.builtIn().personPhoto)
+    showId = ""
+    if page.item.Type = "Series" then showId = page.item.Id
+    if page.item.Type = "Episode" and api.isId(page.item.SeriesId) then showId = page.item.SeriesId
+    playId = page.item.Id
+    if page.item.Type = "Series" then playId = page.nextEpisode?.Id ?? ""
+    ' The rows bring the seasons, unless only the top of the page is wanted. Marking an episode can finish one
+    if request.isTopOnly and showId <> "" and not isValid(page.seasons) then page.seasons = seasonsOf(connection, showId, profile.userId)
+    m.top.title = {
+        visit: request.visit,
+        id: page.item.Id,
+        info: info,
+        playId: playId,
+        actions: titlePage.actionsFor(page.item, page.nextEpisode),
+        showId: showId,
+        seasons: tabsFor(page.seasons ?? [])
+    }
+    if request.isTopOnly then return
+
+    page.seasonId = request.seasonId
+    page.reached = reached
+    rows = rowsOf(connection, page, showId, profile.userId)
+    if hasMovedOn(request) then return
+    rows.visit = request.visit
+    rows.hasReachedEpisode = isValid(reached)
+    m.top.titleRows = rows
+end sub
+
+' The episode somebody is on after watching: the next one, or the same one when they stopped part-way or there are no more
+function episodeReached(connection as object, playedId as string, userId as string) as dynamic
+    played = api.readItems(getAll(connection, [titlePage.marksPath(playedId, userId)])[0])[0]
+    if not isValid(played) or played.Type <> "Episode" or not api.isId(played.Id) then return invalid
+    if played.UserData?.Played <> true or not api.isId(played.SeriesId) then return played
+    following = itemAfter(connection, played.SeriesId, played.Id, userId)
+    if api.isId(following?.Id) then return following
+    return played
+end function
+
+' { item, info, lists }, and for a show { nextEpisode, seasons }, or { problem }. The lists are the answers in the order they were
+' asked for, the title itself first
+function askForTitle(connection as object, request as object, userId as string) as object
+    paths = [titlePage.itemPath(request.id, userId)]
+    if request.kind = "Series"
+        paths.push(titlePage.nextEpisodePath(request.id, userId))
+        paths.push(titlePage.seasonsPath(request.id, userId))
+    else if request.kind = "Episode"
+        paths.push(titlePage.marksPath(request.id, userId))
+    else if request.kind = "BoxSet"
+        paths.push(titlePage.insidePath(request.id, userId))
+    else if request.kind = "Person"
+        paths.push(titlePage.personPath(request.id, userId, "Movie"))
+        paths.push(titlePage.personPath(request.id, userId, "Series"))
+        paths.push(titlePage.personPath(request.id, userId, "Episode"))
+    end if
+
+    answers = getAll(connection, paths)
+    if answers[0].status = 401 then return { problem: SignInProblem.ENDED }
+    item = answers[0].json
+    if answers[0].status <> 200 or not api.isId(item?.Id) or not isText(item.Name) then return { problem: SignInProblem.UNREACHABLE }
+
+    ' Without them the page would say there's nothing in it
+    if not hasLists(request.kind, answers) then return { problem: SignInProblem.UNREACHABLE }
+
+    if request.kind = "Episode"
+        marks = api.readItems(answers[1])[0]
+        if isValid(marks?.UserData) then item.UserData = marks.UserData
+    end if
+    page = { item: item, info: titlePage.infoFor(item), lists: answers }
+    if request.kind = "Series"
+        page.nextEpisode = api.readItems(answers[1])[0]
+        page.seasons = api.readItems(answers[2])
+        ' Jellyfin's own count can include seasons that aren't there
+        item.ChildCount = page.seasons.count()
+        page.info = titlePage.infoFor(item)
+        ' Nothing is next once everything has been watched, so it starts again
+        if not isValid(page.nextEpisode) then page.nextEpisode = api.readItems(getAll(connection, [titlePage.firstEpisodePath(item.Id, userId)])[0])[0]
+    else if request.kind = "BoxSet"
+        page.info = titlePage.collectionInfo(item, api.readItems(answers[1]), answers[1].json?.TotalRecordCount)
+    else if request.kind = "Person"
+        titles = api.readItems(answers[1])
+        titles.append(api.readItems(answers[2]))
+        page.info = titlePage.personInfo(item, titles)
+    end if
+    return page
+end function
+
+function hasLists(kind as string, answers as object) as boolean
+    if kind = "Series" then return hasList(answers[2])
+    if kind = "BoxSet" then return hasList(answers[1])
+    if kind = "Person" then return hasList(answers[1]) or hasList(answers[2]) or hasList(answers[3])
+    return true
+end function
+
+function hasList(answer as object) as boolean
+    return answer.status = 200 and isValid(answer.json)
+end function
+
+' { rows, seasons, seasonId, startAt }
+function rowsOf(connection as object, page as object, showId as string, userId as string) as object
+    content = createObject("roSGNode", "ContentNode")
+    server = connection.server
+    item = page.item
+    if item.Type = "BoxSet"
+        heading = tr("In this collection")
+        for each tiles in titlePage.gridRows(titlePage.posterTiles(api.readItems(page.lists[1])))
+            addTiles(content, heading, TileShape.POSTER, tiles, server)
+            heading = ""
+        end for
+        return { rows: content, seasons: [], seasonId: "", startAt: 0 }
+    else if item.Type = "Person"
+        addTiles(content, tr("Movies"), TileShape.POSTER, titlePage.posterTiles(api.readItems(page.lists[1])), server)
+        addTiles(content, tr("Shows"), TileShape.POSTER, titlePage.posterTiles(api.readItems(page.lists[2])), server)
+        addTiles(content, tr("Episodes"), TileShape.WIDE, titlePage.wideTiles(api.readItems(page.lists[3])), server)
+        return { rows: content, seasons: [], seasonId: "", startAt: 0 }
+    end if
+
+    seasons = page.seasons
+    current = item
+    if item.Type = "Series" then current = page.reached ?? page.nextEpisode
+    if showId <> "" and not isValid(seasons) then seasons = seasonsOf(connection, showId, userId)
+    if not isValid(seasons) then seasons = []
+    seasonId = ""
+    if seasons.count() > 0 then seasonId = seasons[0].Id
+    if titlePage.seasonOf(current, seasons) <> "" then seasonId = titlePage.seasonOf(current, seasons)
+    if page.seasonId <> "" then seasonId = page.seasonId
+
+    likeId = item.Id
+    if showId <> "" then likeId = showId
+    paths = [titlePage.similarPath(likeId, userId)]
+    if seasonId <> "" then paths.push(titlePage.episodesPath(showId, seasonId, userId))
+    answers = getAll(connection, paths)
+
+    startAt = 0
+    if seasonId <> ""
+        episodes = api.readItems(answers[1])
+        if isValid(current) then startAt = titlePage.placeOf(current.Id, episodes)
+        addEpisodes(content, answers[1], server)
+    end if
+    addTiles(content, tr("Cast"), TileShape.PERSON, titlePage.castTiles(item), server)
+    addTiles(content, tr("More Like This"), TileShape.POSTER, titlePage.posterTiles(api.readItems(answers[0])), server)
+    return { rows: content, seasons: tabsFor(seasons), seasonId: seasonId, startAt: startAt }
+end function
+
+function seasonsOf(connection as object, showId as string, userId as string) as object
+    return api.readItems(getAll(connection, [titlePage.seasonsPath(showId, userId)])[0])
+end function
+
+function tabsFor(seasons as object) as object
+    tabs = []
+    for each season in seasons
+        tabs.push({ id: season.Id, title: season.Name, isWatched: season.UserData?.Played = true })
+    end for
+    return tabs
+end function
+
+' There's always a row for them, so that choosing another season can take its place
+sub addEpisodes(content as object, answer as object, server as string)
+    tiles = titlePage.episodeTiles(api.readItems(answer))
+    if not hasList(answer)
+        tiles.push(media.messageTile(tr("This row didn't load.")))
+    else if tiles.count() = 0
+        tiles.push(media.messageTile(tr("No episodes in this season yet.")))
+    end if
+    tiles[0].roomBelow = RoomBelow.WORDS
+    addTiles(content, tr("Episodes"), TileShape.WIDE, tiles, server)
+end sub
+
+sub loadSeason(request as object)
+    ' Somebody going through the tabs asks for each season they press, and only the last of them is still wanted
+    latest = m.top.loadSeason
+    if latest.showId <> request.showId or latest.seasonId <> request.seasonId then return
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    connection = connectionOf(profile)
+
+    answer = getAll(connection, [titlePage.episodesPath(request.showId, request.seasonId, profile.userId)])[0]
+    if hasMovedOn(request) then return
+    content = createObject("roSGNode", "ContentNode")
+    addEpisodes(content, answer, connection.server)
+    m.top.season = { visit: request.visit, seasonId: request.seasonId, row: content.getChild(0) }
+end sub
+
+sub markWatched(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    connection = connectionOf(profile)
+
+    path = api.withQuery(`/UserPlayedItems/${request.id}`, { userId: profile.userId })
+    if request.isWatched
+        answer = api.postJson(connection, path)
+    else
+        answer = api.deleteJson(connection, path)
+    end if
+    if answer.status = 200 then m.top.changes++
+    m.top.marked = { visit: request.visit, id: request.id, isSaved: answer.status = 200 }
+end sub

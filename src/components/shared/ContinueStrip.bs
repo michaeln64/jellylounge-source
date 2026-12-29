@@ -1,0 +1,35 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const INSET = 14
+const STRIP_HEIGHT = 98
+
+sub init()
+    look = theme.builtIn()
+    for each id in ["edge", "above", "title", "below"]
+        m[id] = m.top.findNode(id)
+    end for
+    theme.styleText(m.above, look.textSizes.badge, look.colors.secondaryText)
+    theme.styleText(m.title, look.textSizes.label, look.colors.text, Weight.MEDIUM)
+    theme.styleText(m.below, look.textSizes.badge, look.colors.secondaryText)
+end sub
+
+sub onSizeChange()
+    width = m.top.size[0] - INSET * 2
+    top = m.top.size[1] - STRIP_HEIGHT
+    m.edge.update({ width: m.top.size[0], height: m.top.size[1] })
+    m.above.update({ width: width, translation: [INSET, top + 8] })
+    m.title.update({ width: width, translation: [INSET, top + 34] })
+    m.below.update({ width: width, translation: [INSET, top + 65] })
+end sub
+
+sub onTileChange()
+    above = tr("Continue Watching")
+    if m.top.tile.isWatched then above = tr("Watched")
+    theme.write(m.above, above)
+    theme.write(m.title, m.top.tile.label)
+    ' The time left. A title nobody is part-way through shows its episode there, or a film's year and genre
+    below = m.top.tile.detail
+    if below = "" then below = m.top.tile.caption
+    theme.write(m.below, below)
+end sub

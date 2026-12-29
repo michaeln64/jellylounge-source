@@ -1,0 +1,49 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const WIDTH = 860
+const HEIGHT = 84
+const ICON_SIZE = 36
+const INSET = 32
+
+sub init()
+    m.look = theme.builtIn()
+    for each id in ["back", "ring", "icon", "title", "arrow"]
+        m[id] = m.top.findNode(id)
+    end for
+    colors = m.look.colors
+    m.top.width = WIDTH
+    m.back.update({ width: WIDTH, height: HEIGHT })
+    m.ring.update({ width: WIDTH, height: HEIGHT, blendColor: colors.highlight })
+    m.icon.update({ width: ICON_SIZE, height: ICON_SIZE, loadWidth: ICON_SIZE, loadHeight: ICON_SIZE, blendColor: colors.softText, translation: [INSET, (HEIGHT - ICON_SIZE) / 2] })
+    theme.styleText(m.title, m.look.textSizes.body, colors.text)
+    m.title.update({ width: WIDTH - INSET * 3 - ICON_SIZE - 24, height: HEIGHT, vertAlign: "center", translation: [INSET + ICON_SIZE + 24, 0] })
+    theme.styleText(m.arrow, m.look.textSizes.heading, colors.faintText)
+    m.arrow.update({ height: HEIGHT, vertAlign: "center", translation: [WIDTH - INSET - 12, -2] })
+end sub
+
+sub onButtonChange()
+    m.icon.uri = `pkg:/images/icon-${m.top.button.icon}.png`
+    m.isRemoval = isValid(m.top.button.askAgain)
+    m.arrow.visible = not m.isRemoval
+    if isValid(m.top.button.state)
+        theme.styleText(m.arrow, m.look.textSizes.label, m.look.colors.secondaryText)
+        theme.write(m.arrow, m.top.button.state)
+        m.arrow.translation = [WIDTH - INSET - m.arrow.boundingRect().width, 0]
+    end if
+    draw()
+end sub
+
+sub draw()
+    m.ring.visible = m.top.isFocused
+    m.back.blendColor = m.look.colors.row
+    if m.top.isFocused then m.back.blendColor = m.look.colors.glass
+    words = m.top.button.title
+    if m.isRemoval and m.top.isFocused then m.back.blendColor = `${m.look.colors.danger}99`
+    if m.top.isSure
+        words = m.top.button.askAgain
+        m.back.blendColor = m.look.colors.danger
+    end if
+    theme.write(m.title, words)
+end sub

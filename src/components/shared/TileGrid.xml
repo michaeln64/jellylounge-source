@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tiles in rows and columns, for a page with only one kind of thing on it. -->
+<component name="TileGrid" extends="MarkupGrid">
+  <script type="text/brighterscript" uri="TileGrid.bs" />
+  <interface>
+    <!-- A copy of the tile somebody pressed OK on -->
+    <field id="pressedTile" type="node" alwaysNotify="true" />
+    <!-- The title somebody held OK on -->
+    <field id="heldTile" type="node" alwaysNotify="true" />
+    <!-- New tiles stay out of sight until comeUp is called -->
+    <field id="arePicturesIn" type="boolean" alwaysNotify="true" />
+    <function name="showTiles" />
+    <function name="comeUp" />
+  </interface>
+  <children>
+    <Timer id="hold" duration="0.1" repeat="true" />
+    <Group id="fader" opacity="0" />
+    <Animation id="appear" duration="0.45" easeFunction="linear">
+      <FloatFieldInterpolator key="[0, 1]" keyValue="[0, 1]" fieldToInterp="fader.opacity" />
+    </Animation>
+  </children>
+</component>

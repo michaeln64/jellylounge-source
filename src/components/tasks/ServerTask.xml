@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="ServerTask" extends="Task">
+  <script type="text/brighterscript" uri="ServerTask.bs" />
+  <interface>
+    <!-- Goes up whenever a different screen shows. Requests and answers carry it, so an answer
+         that comes after somebody has moved on is ignored -->
+    <field id="visit" type="integer" value="0" />
+
+    <!-- Set by screens to ask for something -->
+    <field id="findServer" type="assocarray" alwaysNotify="true" />
+    <field id="askForCode" type="assocarray" alwaysNotify="true" />
+    <field id="passwordSignIn" type="assocarray" alwaysNotify="true" />
+    <field id="openProfile" type="assocarray" alwaysNotify="true" />
+    <field id="loadHome" type="assocarray" alwaysNotify="true" />
+    <!-- { profileId, id, kind } -->
+    <field id="followLink" type="assocarray" alwaysNotify="true" />
+    <field id="loadTitle" type="assocarray" alwaysNotify="true" />
+    <field id="loadSeason" type="assocarray" alwaysNotify="true" />
+    <field id="markWatched" type="assocarray" alwaysNotify="true" />
+    <field id="loadPage" type="assocarray" alwaysNotify="true" />
+    <field id="loadNetworks" type="assocarray" alwaysNotify="true" />
+    <field id="loadSuggestions" type="assocarray" alwaysNotify="true" />
+    <field id="lookUp" type="assocarray" alwaysNotify="true" />
+    <field id="loadHomeRows" type="assocarray" alwaysNotify="true" />
+    <field id="loadNetworkChoices" type="assocarray" alwaysNotify="true" />
+    <!-- { profileId, changes }, with the changes as choicesToKeep takes them -->
+    <field id="saveChoices" type="assocarray" alwaysNotify="true" />
+    <!-- { profileId, otherServer }, where an empty address removes it, or { profileId, server } to change the first one -->
+    <field id="saveAddress" type="assocarray" alwaysNotify="true" />
+    <!-- { profileId, pin }, and what to change: newPin, isPinRemoved or isChildLocked -->
+    <field id="saveLock" type="assocarray" alwaysNotify="true" />
+    <!-- { profileId, isFamily }. The answer comes in savedLock too -->
+    <field id="saveBanner" type="assocarray" alwaysNotify="true" />
+    <!-- { profileId, changes }, with any of audio, subtitles and subtitlesAlways. The answer comes in savedLock too -->
+    <field id="savePlayback" type="assocarray" alwaysNotify="true" />
+    <field id="signOut" type="assocarray" alwaysNotify="true" />
+    <!-- { profileId, id }, and to change something part-way: start, audio, subtitles, subtitlesToTry, isConverted and isFileUnread -->
+    <field id="loadPlayer" type="assocarray" alwaysNotify="true" />
+    <!-- { profileId, id, sourceId, width, sheets }, with the most wanted sheet first -->
+    <field id="loadSheets" type="assocarray" alwaysNotify="true" />
+    <!-- What's playing and how far it is, as reportBody takes it, with the profileId -->
+    <field id="report" type="assocarray" alwaysNotify="true" />
+
+    <!-- Goes up when something is marked as watched, or the home screen is changed, so that lists know to ask again -->
+    <field id="changes" type="integer" />
+
+    <!-- Set by the task when it has an answer -->
+    <field id="profiles" type="array" alwaysNotify="true" />
+    <field id="foundServer" type="assocarray" alwaysNotify="true" />
+    <field id="code" type="assocarray" alwaysNotify="true" />
+    <field id="signedIn" type="assocarray" alwaysNotify="true" />
+    <field id="signInProblem" type="assocarray" alwaysNotify="true" />
+    <!-- { profile } as it is now, or { problem } -->
+    <field id="savedLock" type="assocarray" alwaysNotify="true" />
+    <field id="signedOut" type="assocarray" alwaysNotify="true" />
+    <!-- { banner, isFamilyBanner, bannerSeconds, libraries, rows } to start with, or { problem }. Then the rows that go underneath,
+         a few at a time. The last of them say isLast -->
+    <field id="home" type="assocarray" alwaysNotify="true" />
+    <field id="moreHomeRows" type="assocarray" alwaysNotify="true" />
+    <!-- { opens }, as a tile has it, or { problem }. Neither when the server has nothing for the link -->
+    <field id="linkTarget" type="assocarray" alwaysNotify="true" />
+    <!-- A title's words and buttons, and then its rows -->
+    <field id="title" type="assocarray" alwaysNotify="true" />
+    <field id="titleRows" type="assocarray" alwaysNotify="true" />
+    <field id="season" type="assocarray" alwaysNotify="true" />
+    <field id="marked" type="assocarray" alwaysNotify="true" />
+    <field id="browsePage" type="assocarray" alwaysNotify="true" />
+    <field id="suggestions" type="assocarray" alwaysNotify="true" />
+    <!-- { libraries }, for Search when it opened before Home had them -->
+    <field id="menu" type="assocarray" alwaysNotify="true" />
+    <!-- { lines } with { id, title, isOn } for each row -->
+    <field id="homeRows" type="assocarray" alwaysNotify="true" />
+    <!-- { networks, unused, usual, studios }: the ones in use, the ones that aren't, the server's own list, and every name in the
+         library. Or { problem } -->
+    <field id="networkChoices" type="assocarray" alwaysNotify="true" />
+    <field id="savedChoices" type="assocarray" alwaysNotify="true" />
+    <field id="found" type="assocarray" alwaysNotify="true" />
+    <!-- Everything the player needs, or { problem }. Its content has the token in its headers, and the player hands that on to
+         SubtitleTask. Nothing else outside this task has a token -->
+    <field id="player" type="assocarray" alwaysNotify="true" />
+    <!-- { visit, id, following, skips }. following is the next episode as { id, title, number, length, overview, picture }, or
+         invalid when there isn't one -->
+    <field id="playerExtras" type="assocarray" alwaysNotify="true" />
+    <!-- { id, sheet, file } once a sheet of small pictures is saved, with an empty file if it didn't come -->
+    <field id="sheet" type="assocarray" alwaysNotify="true" />
+  </interface>
+</component>

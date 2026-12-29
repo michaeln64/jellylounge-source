@@ -1,0 +1,63 @@
+import "pkg:/source/api/address.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const PANEL_LEFT = 1132
+const PANEL_WIDTH = 692
+const PANEL_TOP = 172
+
+sub init()
+    m.top.findNode("glow").visible = false
+    m.top.findNode("column").translation = [PANEL_LEFT, PANEL_TOP]
+    ' Like the other titles on this side
+    m.hasLightHeading = true
+    theme.styleText(m.heading, theme.builtIn().textSizes.title, theme.builtIn().colors.text, Weight.LIGHT)
+    m.heading.width = PANEL_WIDTH
+    m.words.width = PANEL_WIDTH
+    m.buttonList.itemSize = [PANEL_WIDTH - 48, m.buttonList.itemSize[1]]
+end sub
+
+sub onDetailsChange()
+    m.top.serverTask.observeField("profiles", "showAddresses")
+    showAddresses()
+end sub
+
+sub showAddresses()
+    for each profile in m.top.serverTask.profiles
+        if profile.id = m.top.details.profileId then showAddressesOf(profile)
+    end for
+end sub
+
+sub showAddressesOf(profile as object)
+    if profile.otherServer = ""
+        words = tr("This Roku reaches {0} at {1}. You can add a second address, such as one that works away from home.")
+        words = theme.fillIn(words, profile.serverName, profile.server)
+        buttons = [
+            { id: "change", title: tr("Change address") },
+            { id: "add", title: tr("Add a second address") }
+        ]
+    else
+        inOrder = address.homeFirst(profile.server, profile.otherServer)
+        words = theme.fillIn(tr("This Roku tries {0} first. If that doesn't answer, it uses {1}."), inOrder[0], inOrder[1])
+        buttons = [
+            { id: "change", title: theme.fillIn(tr("Change {0}"), profile.server) },
+            {
+                id: "remove",
+                title: theme.fillIn(tr("Remove {0}"), profile.otherServer),
+                askAgain: theme.fillIn(tr("Press again to remove {0}"), profile.otherServer)
+            }
+        ]
+    end if
+    show(tr("Server addresses"), words, buttons)
+end sub
+
+sub onButtonPressed(event as object)
+    if event.getData() = "add"
+        openScreen("AddressScreen", { profileId: m.top.details.profileId })
+    else if event.getData() = "change"
+        openScreen("AddressScreen", { profileId: m.top.details.profileId, isMain: true })
+    else
+        ask("saveAddress", { profileId: m.top.details.profileId, otherServer: "" })
+    end if
+end sub

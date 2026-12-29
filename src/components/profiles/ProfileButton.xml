@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Somebody who's signed in on this Roku: their picture or initials in a circle, with their name underneath. The
+     button is { id, title, note, pictures }, where pictures has an address for each way to reach their server. -->
+<component name="ProfileButton" extends="RowButton">
+  <script type="text/brighterscript" uri="ProfileButton.bs" />
+  <interface>
+    <field id="isIn" type="boolean" alias="photo.isIn" />
+  </interface>
+  <children>
+    <RoundPhoto id="photo" />
+    <Poster id="ring" uri="pkg:/images/circle-ring.png" visible="false" />
+    <Label id="name" horizAlign="center" />
+    <Label id="note" horizAlign="center" />
+  </children>
+</component>

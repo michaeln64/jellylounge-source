@@ -1,0 +1,105 @@
+' Tells the server what this Roku can play, so that it only converts what it has to.
+namespace playback
+
+    const MOST_BITS_A_SECOND = 120000000
+    const FILE_KINDS = "mp4,m4v,mov,mkv,webm,ts,mpegts"
+
+    ' The abilities are { video: { hevc, av1, vp9 }, h264Level, hevcLevel, audio: [codecs], aacChannels, hasDolbyVision }
+    function deviceProfile(abilities as object) as object
+        videoCodecs = ["h264"]
+        for each codec in ["hevc", "av1", "vp9"]
+            if abilities.video[codec] = true then videoCodecs.push(codec)
+        end for
+        ' Copying the picture and only converting the sound is much less work for the server
+        copied = "h264"
+        if abilities.video.hevc = true then copied = "hevc,h264"
+        sound = ["aac"]
+        channels = abilities.aacChannels
+        if playback.canHear(abilities, "eac3")
+            sound = ["eac3", "ac3", "aac"]
+            channels = 6
+        else if playback.canHear(abilities, "ac3")
+            sound = ["ac3", "aac"]
+            channels = 6
+        end if
+        return {
+            "Name": "JellyLounge for Roku",
+            "MaxStreamingBitrate": playback.MOST_BITS_A_SECOND,
+            "DirectPlayProfiles": [
+                { "Type": "Video", "Container": playback.FILE_KINDS, "VideoCodec": videoCodecs.join(","), "AudioCodec": abilities.audio.join(",") }
+            ],
+            "TranscodingProfiles": [
+                {
+                    "Type": "Video", "Container": "ts", "Protocol": "hls", "Context": "Streaming",
+                    "VideoCodec": copied, "AudioCodec": sound.join(","), "MaxAudioChannels": channels.toStr(),
+                    "MinSegments": 1, "BreakOnNonKeyFrames": false
+                }
+            ],
+            "CodecProfiles": playback.limits(abilities),
+            "SubtitleProfiles": [
+                { "Format": "srt", "Method": "External" },
+                { "Format": "pgssub", "Method": "Encode" },
+                { "Format": "dvdsub", "Method": "Encode" },
+                { "Format": "dvbsub", "Method": "Encode" }
+            ]
+        }
+    end function
+
+    function limits(abilities as object) as object
+        h264 = [
+            playback.limit("LessThanEqual", "VideoLevel", abilities.h264Level),
+            playback.limit("LessThanEqual", "VideoBitDepth", 8)
+        ]
+        hevc = [
+            playback.limit("LessThanEqual", "VideoLevel", abilities.hevcLevel),
+            playback.limit("LessThanEqual", "VideoBitDepth", 10)
+        ]
+        ' Roku shows HDR on any TV, but the kind that's only Dolby Vision has the wrong colours without it
+        if not abilities.hasDolbyVision then hevc.push(playback.limit("NotEquals", "VideoRangeType", "DOVI"))
+        return [
+            { "Type": "Video", "Codec": "h264", "Conditions": h264 },
+            { "Type": "Video", "Codec": "hevc", "Conditions": hevc },
+            { "Type": "VideoAudio", "Codec": "aac", "Conditions": [playback.limit("LessThanEqual", "AudioChannels", abilities.aacChannels)] }
+        ]
+    end function
+
+    ' A file that doesn't say is allowed
+    function limit(condition as string, property as string, value as dynamic) as object
+        return { "Condition": condition, "Property": property, "Value": value.toStr(), "IsRequired": false }
+    end function
+
+    function canHear(abilities as object, codec as string) as boolean
+        for each known in abilities.audio
+            if known = codec then return true
+        end for
+        return false
+    end function
+
+    ' With legacy audio, the server turns Dolby sound into stereo
+    function abilitiesOf(device as object, isLegacy as boolean) as object
+        abilities = { video: {}, audio: ["aac", "mp3"], h264Level: 41, hevcLevel: 120, aacChannels: 2, hasDolbyVision: false }
+        for each codec in ["hevc", "av1", "vp9"]
+            abilities.video[codec] = device.canDecodeVideo({ Codec: codec }).Result = true
+        end for
+        for each level in ["4.2", "5.0", "5.1"]
+            if device.canDecodeVideo({ Codec: "mpeg4 avc", Profile: "high", Level: level }).Result = true then abilities.h264Level = cint(val(level) * 10)
+        end for
+        ' HEVC's levels are written as thirty times their number
+        for each level in ["4.1", "5.0", "5.1", "5.2"]
+            if device.canDecodeVideo({ Codec: "hevc", Profile: "main 10", Level: level }).Result = true then abilities.hevcLevel = cint(val(level) * 30)
+        end for
+        ' What Jellyfin calls them, and what Roku does
+        names = { ac3: "ac3", eac3: "eac3", dts: "dts", truehd: "mat", flac: "flac", opus: "opus", vorbis: "vorbis", alac: "alac", pcm_s16le: "lpcm" }
+        if isLegacy
+            names.delete("ac3")
+            names.delete("eac3")
+        end if
+        for each codec in names
+            if device.canDecodeAudio({ Codec: names[codec], ChCnt: 2 }).Result = true then abilities.audio.push(codec)
+        end for
+        if device.canDecodeAudio({ Codec: "aac", ChCnt: 6 }).Result = true then abilities.aacChannels = 6
+        abilities.hasDolbyVision = device.getDisplayProperties().DolbyVision = true
+        return abilities
+    end function
+
+end namespace

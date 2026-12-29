@@ -1,0 +1,104 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+
+' Milliseconds. A worn OK button can send two presses this close together
+const PRESS_BOUNCE = 300
+
+sub init()
+    ' upTime counts in steps of half a second or more once a Roku has been on for weeks
+    m.sinceShown = createObject("roTimespan")
+    margins = theme.builtIn().margins
+    m.spinner = m.top.findNode("spinner")
+    m.spinnerDelay = m.top.findNode("spinnerDelay")
+    m.spinner.translation = [1920 - margins.side - 72, margins.top + 72]
+
+    m.spinnerDelay.observeField("fire", "onSpinnerDelay")
+    m.top.observeField("focusedChild", "onFocusedChildChange")
+    m.top.observeField("details", "onDetailsChange")
+    m.top.observeField("visible", "onVisibleChange")
+    ' Its own observer, because some pages have an onVisibleChange of their own
+    m.top.observeField("visible", "noteWhenShown")
+end sub
+
+' A quick answer never shows the spinner.
+sub setBusy(isBusy as boolean)
+    m.top.isBusy = isBusy
+    m.spinner.visible = false
+    if isBusy
+        m.spinnerDelay.control = "start"
+    else
+        m.spinnerDelay.control = "stop"
+    end if
+end sub
+
+' A page's own parts come after the spinner and would be drawn over it, so it moves to the end
+sub onSpinnerDelay()
+    m.top.removeChild(m.spinner)
+    m.top.appendChild(m.spinner)
+    m.spinner.visible = true
+end sub
+
+' An answer that comes after the screen was covered or shown again is for an older visit and gets dropped, so nothing else
+' would end the wait. A screen with its own onVisibleChange has to do this too
+sub onVisibleChange()
+    setBusy(false)
+end sub
+
+sub noteWhenShown()
+    if m.top.visible then m.sinceShown.mark()
+end sub
+
+' The second of two quick presses lands on the page the first one opened, before anybody has seen it.
+' Pages whose first button does something that matters ask this before they act
+function isPressTooSoon() as boolean
+    return m.sinceShown.totalMilliseconds() < PRESS_BOUNCE
+end function
+
+' Somebody who comes back to a screen finds the focus where they left it
+sub onFocusedChildChange()
+    if not m.top.hasFocus()
+        if isValid(m.top.focusedChild) then m.lastFocus = partWithFocus()
+    else if isValid(m.lastFocus) and m.lastFocus.visible
+        m.lastFocus.setFocus(true)
+    else
+        focusFirst()
+    end if
+end sub
+
+' Some of a page can be in a group that fades, and giving the focus to a group leaves nothing in focus
+function partWithFocus() as object
+    part = m.top.focusedChild
+    ' The one with the focus is its own focusedChild
+    while part.subtype() = "Group" and not part.hasFocus() and isValid(part.focusedChild)
+        part = part.focusedChild
+    end while
+    return part
+end function
+
+' True until there's something to give the focus to. After "Try again" it stays with that button, hidden,
+' because Roku won't move it from there to the page itself
+function isWaitingForFocus() as boolean
+    if m.top.hasFocus() then return true
+    return m.top.isInFocusChain() and isValid(m.lastFocus) and not m.lastFocus.visible
+end function
+
+' Each screen says what this is
+sub focusFirst()
+end sub
+
+sub ask(field as string, request as object)
+    request.visit = m.top.serverTask.visit
+    m.top.serverTask.setField(field, request)
+end sub
+
+function isForThisVisit(answer as object) as boolean
+    return m.top.visible and answer.visit = m.top.serverTask.visit
+end function
+
+sub goBack()
+    m.top.goTo = { isBack: true }
+end sub
+
+sub openScreen(screen as string, details = {} as object)
+    m.top.goTo = { screen: screen, details: details }
+end sub

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which rows are on the home screen, and in which order. -->
+<component name="HomeRowsScreen" extends="ChoicesScreen">
+  <script type="text/brighterscript" uri="HomeRowsScreen.bs" />
+</component>

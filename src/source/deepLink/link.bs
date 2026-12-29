@@ -1,0 +1,66 @@
+import "pkg:/source/api/items.bs"
+import "pkg:/source/isValid.bs"
+
+' The kinds that mean more than "play this"
+enum LinkKind
+    SERIES = "series"
+    SEASON = "season"
+end enum
+
+' Roku can open the app at a title, from its search or for anybody on the same network. So a link is only ever a title to
+' look for, and never trusted to be one.
+namespace deepLink
+
+    ' Roku's names for what the app can play, in small letters. It has no live TV
+    const KINDS = ["movie", "episode", "season", "series", "shortformvideo", "tvspecial"]
+    const PLAYABLE_TYPES = ["Movie", "Episode", "Video", "MusicVideo", "Trailer"]
+
+    ' { id, kind } from what Roku started the app with or sent it. Both are empty when they make no sense, and there's no link
+    ' at all without either of them
+    function read(values as dynamic) as dynamic
+        if type(values) <> "roAssociativeArray" then return invalid
+        id = invalid
+        kind = invalid
+        ' Roku doesn't always write the names with the same capitals
+        for each name in values
+            if lcase(name) = "contentid" then id = values[name]
+            if lcase(name) = "mediatype" then kind = values[name]
+        end for
+        if not isValid(id) and not isValid(kind) then return invalid
+
+        if api.isId(id) and isText(kind)
+            for each known in deepLink.KINDS
+                if lcase(kind) = known then return { id: id, kind: known }
+            end for
+        end if
+        return { id: "", kind: "" }
+    end function
+
+    ' Who a link opens the app for. Roku wants no "Who's watching?" on the way, and never a child as the one it guesses.
+    ' Empty when somebody has to say
+    function personFor(profiles as object) as string
+        if profiles.count() = 1 then return profiles[0].id
+        for each profile in profiles
+            if profile.wasLast and not profile.isChildLocked then return profile.id
+        end for
+        return ""
+    end function
+
+    ' The server can list episodes it has no file for
+    function canPlay(item as object) as boolean
+        if item.LocationType = "Virtual" then return false
+        for each playable in deepLink.PLAYABLE_TYPES
+            if item.Type = playable then return true
+        end for
+        return false
+    end function
+
+    ' The one to show first in a season: the first that hasn't been watched, or else the first
+    function episodeToShow(episodes as object) as dynamic
+        for each episode in episodes
+            if episode.UserData?.Played <> true then return episode
+        end for
+        return episodes[0]
+    end function
+
+end namespace

@@ -1,0 +1,37 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const INSET = 22
+
+sub init()
+    look = theme.builtIn()
+    for each id in ["glass", "edge", "action", "title", "dots"]
+        m[id] = m.top.findNode(id)
+    end for
+    theme.styleText(m.action, look.textSizes.label, look.colors.secondaryText)
+    theme.styleText(m.title, look.textSizes.body, look.colors.text)
+    theme.styleText(m.dots, look.textSizes.label, look.colors.secondaryText)
+    m.action.translation = [INSET, INSET]
+    onActionChange()
+end sub
+
+sub onSizeChange()
+    size = m.top.size
+    for each picture in [m.glass, m.edge]
+        picture.update({ width: size[0], height: size[1] })
+    end for
+    m.title.width = size[0] - INSET * 2
+    m.dots.update({ width: size[0] - INSET * 2, translation: [INSET, size[1] - 48] })
+end sub
+
+sub onTitleChange()
+    theme.write(m.title, m.top.title)
+end sub
+
+sub onActionChange()
+    hasAction = m.top.action <> ""
+    theme.write(m.action, m.top.action)
+    m.dots.visible = hasAction
+    m.title.translation = [INSET, INSET]
+    if hasAction then m.title.translation = [INSET, INSET + 34]
+end sub

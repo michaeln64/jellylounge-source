@@ -1,0 +1,114 @@
+import "pkg:/source/isValid.bs"
+import "pkg:/source/playback/ticks.bs"
+
+' The parts of a title that people skip. Servers know about them when they have a plugin that finds them, and many files name
+' them in their chapters.
+namespace playback
+
+    ' What files call them, in small letters
+    const PART_NAMES = {
+        "intro": "Intro",
+        "opening": "Intro",
+        "opening credits": "Intro",
+        "opening titles": "Intro",
+        "opening theme": "Intro",
+        "title sequence": "Intro",
+        "main titles": "Intro",
+        "op": "Intro",
+        "recap": "Recap",
+        "previously": "Recap",
+        "previously on": "Recap",
+        "credits": "Outro",
+        "end credits": "Outro",
+        "ending credits": "Outro",
+        "closing credits": "Outro",
+        "end titles": "Outro",
+        "ending": "Outro",
+        "ending theme": "Outro",
+        "outro": "Outro",
+        "ed": "Outro"
+    }
+    ' In a film, "Opening titles" can be the name of its whole first quarter of an hour
+    const LONGEST_INTRO = 240
+    ' Seconds
+    const LATE_END = 15
+
+    ' The parts in a server's answer. Each has a kind and two times, and unlike a title it has no name
+    function segmentsIn(answer as object) as object
+        segments = []
+        listed = answer.json?.Items
+        if type(listed) <> "roArray" then return segments
+        for each segment in listed
+            if type(segment) = "roAssociativeArray" and isText(segment.Type) then segments.push(segment)
+        end for
+        return segments
+    end function
+
+    ' What the server found, and from the chapters of the file only the kinds it didn't
+    function partsOf(segments as object, item as object) as object
+        parts = []
+        fromServer = {}
+        for each segment in segments
+            parts.push(segment)
+            fromServer[segment.Type] = true
+        end for
+        for each part in playback.partsInChapters(item)
+            if not fromServer.doesExist(part.Type) then parts.push(part)
+        end for
+        return parts
+    end function
+
+    ' As the server would say them. A chapter lasts until the next one
+    function partsInChapters(item as object) as object
+        parts = []
+        length = item.RunTimeTicks
+        chapters = item.Chapters
+        if type(chapters) <> "roArray" or not isNumber(length) then return parts
+        for i = 0 to chapters.count() - 1
+            start = chapters[i]?.StartPositionTicks
+            finish = length
+            if i < chapters.count() - 1 then finish = chapters[i + 1]?.StartPositionTicks
+            kind = playback.PART_NAMES[lcase(textOrNothing(chapters[i]?.Name)).trim()]
+            if isValid(kind) and isNumber(start) and isNumber(finish)
+                ' Some files have credits at the start too
+                fits = start > length / 2
+                if kind <> "Outro" then fits = playback.ticksToSeconds(finish) - playback.ticksToSeconds(start) <= playback.LONGEST_INTRO
+                if fits then parts.push({ Type: kind, StartTicks: start, EndTicks: finish })
+            end if
+        end for
+        return parts
+    end function
+
+    ' [{ id, title, from, until }] in seconds. Once the credits start there's the next episode to go to, if there is one
+    function skipsOf(segments as object, hasFollowing as boolean) as object
+        skips = []
+        for each segment in segments
+            if isNumber(segment.StartTicks) and isNumber(segment.EndTicks) and segment.EndTicks > segment.StartTicks
+                skip = { from: playback.ticksToSeconds(segment.StartTicks), until: playback.ticksToSeconds(segment.EndTicks) }
+                if segment.Type = "Intro"
+                    skip.append({ id: "skip", title: tr("Skip intro") })
+                else if segment.Type = "Recap"
+                    skip.append({ id: "skip", title: tr("Skip recap") })
+                else if segment.Type = "Outro" and hasFollowing
+                    skip.append({ id: "following", title: tr("Next episode") })
+                end if
+                if isText(skip.id) then skips.push(skip)
+            end if
+        end for
+        return skips
+    end function
+
+    ' Whether there's nothing after the credits. Some files stop a little later than the last of them
+    function lastToTheEnd(credits as object, length as integer) as boolean
+        return length > 0 and credits.until >= length - playback.LATE_END
+    end function
+
+    ' The one that's on at a moment, unless it's all but over
+    function skipAt(skips as object, seconds as integer) as dynamic
+        for each skip in skips
+            if seconds >= skip.from and seconds < skip.until - 1 then return skip
+        end for
+        return invalid
+    end function
+
+end namespace

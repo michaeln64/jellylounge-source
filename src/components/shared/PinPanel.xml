@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Asks for a PIN, which is arrows pressed in an order. Only dots show, so nobody can read it off the television. -->
+<component name="PinPanel" extends="LayoutGroup">
+  <script type="text/brighterscript" uri="PinPanel.bs" />
+  <interface>
+    <!-- { title, words } -->
+    <field id="question" type="assocarray" alwaysNotify="true" onChange="onQuestionChange" />
+    <!-- In the middle, with a soft picture and no title, for under the people on "Who's watching?" -->
+    <field id="isSmall" type="boolean" onChange="onIsSmallChange" />
+    <!-- Once all the arrows are there, as pinCode wants them -->
+    <field id="typed" type="string" alwaysNotify="true" />
+    <!-- "back" or "options" -->
+    <field id="pressed" type="string" alwaysNotify="true" />
+  </interface>
+  <children>
+    <Poster id="icon" uri="pkg:/images/icon-arrows.png" />
+    <Label id="title" />
+    <Label id="words" wrap="true" lineSpacing="10" />
+    <Group id="dots" />
+    <Timer id="afterLastPress" duration="0.25" />
+  </children>
+</component>

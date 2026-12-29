@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The right side of the settings pages: says in large type what the line with the focus is for. -->
+<component name="AboutPanel" extends="LayoutGroup">
+  <script type="text/brighterscript" uri="AboutPanel.bs" />
+  <interface>
+    <!-- { icon, title, words } -->
+    <field id="about" type="assocarray" onChange="onAboutChange" />
+  </interface>
+  <children>
+    <Poster id="icon" />
+    <Label id="title" wrap="true" maxLines="3" />
+    <Label id="words" width="692" wrap="true" lineSpacing="10" />
+  </children>
+</component>

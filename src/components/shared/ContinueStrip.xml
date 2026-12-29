@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of the title to carry on with, on a strip of glass under its picture. Only one Tile has it. -->
+<component name="ContinueStrip" extends="Group">
+  <script type="text/brighterscript" uri="ContinueStrip.bs" />
+  <interface>
+    <!-- The whole tile's, with the strip at the foot -->
+    <field id="size" type="vector2d" onChange="onSizeChange" />
+    <field id="tile" type="node" onChange="onTileChange" />
+  </interface>
+  <children>
+    <Poster id="edge" uri="pkg:/images/card-edge.9.png" />
+    <Label id="above" />
+    <Label id="title" />
+    <Label id="below" />
+  </children>
+</component>

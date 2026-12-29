@@ -1,0 +1,63 @@
+namespace theme
+
+    ' The app's colours and sizes, in one place.
+    ' Sizes are pixels on the 1920x1080 layout.
+    function builtIn() as object
+        return {
+            colors: {
+                background: "#1e1424",
+                ' The background again, for a panel at the side that lets a little of the page through
+                sidePanel: "#1e1424f0",
+                dialog: "#2d1f36",
+                ' The dialog colour again, for a panel in the middle that lets a little of the page through
+                dialogPanel: "#2d1f36f0",
+                ' Behind words on a picture, and over a page that's dimmed
+                shade: "#000000",
+                tile: "#3b2a47",
+                row: "#3b2a4799",
+                text: "#f2f2f2",
+                hintText: "#c3bcc8",
+                secondaryText: "#a59da9",
+                softText: "#e8e2eb",
+                faintText: "#ffffff73",
+                accent: "#8a70e6",
+                lilac: "#b9acf0",
+                paleLilac: "#ece7fb",
+                textOnAccent: "#ffffff",
+                ' Where the focus is, and how much has been watched
+                highlight: "#eb9a5a",
+                textOnHighlight: "#1e1424",
+                glass: "#ffffff24",
+                ' Around an age rating
+                ratingFrame: "#ffffff99",
+                switchOff: "#ffffff38",
+                danger: "#8c2a2a"
+            },
+            textSizes: {
+                badge: 21,
+                label: 24,
+                facts: 26,
+                body: 28,
+                heading: 36,
+                title: 56,
+                display: 80
+            },
+            margins: {
+                side: 96,
+                top: 60
+            },
+            tileSizes: {
+                wide: [416, 234],
+                smallWide: [336, 190],
+                halfWide: [393, 221],
+                poster: [256, 384],
+                person: [260, 260],
+                square: [256, 256]
+            },
+            personPhoto: [280, 280],
+            bannerPicture: [1440, 810],
+            logoPicture: [750, 270]
+        }
+    end function
+
+end namespace

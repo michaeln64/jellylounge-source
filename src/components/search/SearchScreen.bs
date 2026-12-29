@@ -1,0 +1,285 @@
+import "pkg:/components/shared/keyboards.bs"
+import "pkg:/components/shared/markTile.bs"
+import "pkg:/components/shared/openLibrary.bs"
+import "pkg:/components/shared/openTile.bs"
+import "pkg:/source/api/signInProblem.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const RESULTS_LEFT = 680
+' Room for the focus ring of the first tile
+const RING = 20
+const TOP = 140
+const ROWS_DOWN = 90
+const KEYBOARD_WIDTH = 572
+const HINT_TOP = 896
+
+sub init()
+    look = theme.builtIn()
+    m.keyboard = m.top.findNode("keyboard")
+    m.rows = m.top.findNode("rows")
+    m.pills = m.top.findNode("pills")
+    m.message = m.top.findNode("message")
+    m.pause = m.top.findNode("pause")
+    m.hintTime = m.top.findNode("hintTime")
+    m.audioGuide = createObject("roAudioGuide")
+    m.shownWords = ""
+    m.lateFound = invalid
+    m.askedAt = 0
+    m.seenChanges = 0
+
+    m.keyboard.translation = [look.margins.side, TOP]
+    ' This keyboard takes speech a letter at a time unless it's told to expect words
+    m.keyboard.textEditBox.voiceEnabled = true
+    m.keyboard.textEditBox.voiceEntryType = "generic"
+    placeVoiceHint(look)
+    m.pills.translation = [RESULTS_LEFT + RING, TOP]
+    ' Tiles that scroll off to the left mustn't show behind the keyboard
+    results = m.top.findNode("results")
+    results.translation = [RESULTS_LEFT, ROWS_DOWN]
+    results.clippingRect = [0, 0, 1920 - RESULTS_LEFT, 1080 - ROWS_DOWN]
+    ' Plain words here, as glass ones would look like the buttons above them
+    m.rows.rowTitleComponentName = ""
+    m.rows.itemSize = [1920 - RESULTS_LEFT, 0]
+    m.rows.focusXOffset = [RING]
+    m.rows.rowLabelOffset = [[RING, 16]]
+    theme.styleText(m.message, look.textSizes.body, look.colors.secondaryText)
+    m.message.translation = [RESULTS_LEFT + RING, TOP + 116]
+
+    m.top.findNode("starHint").words = tr("Account")
+
+    keyboards.paint(m.keyboard, look)
+    m.keyboard.observeField("text", "onTyped")
+    m.pause.observeField("fire", "lookUp")
+    m.hintTime.observeField("fire", "showHint")
+    m.pills.observeField("pressed", "onPillPressed")
+    m.rows.observeField("pressedTile", "onTilePressed")
+    m.rows.observeField("heldTile", "onTileHeld")
+    m.rows.observeField("isMoving", "onRowsStill")
+end sub
+
+sub placeVoiceHint(look as object)
+    hint = m.top.findNode("voiceHint")
+    microphone = m.top.findNode("microphone")
+    theme.styleText(hint, look.textSizes.label, look.colors.secondaryText)
+    theme.write(hint, tr("Or use your voice: hold the microphone button on your remote and say a title or a name."))
+    hint.width = KEYBOARD_WIDTH - 52
+    hint.translation = [look.margins.side + 52, HINT_TOP]
+    microphone.update({ width: 36, height: 36, blendColor: look.colors.secondaryText, translation: [look.margins.side, HINT_TOP - 2] })
+end sub
+
+sub onDetailsChange()
+    m.profile = m.top.details.profile
+    m.top.serverTask.observeField("menu", "onMenu")
+    showPills(m.top.details.libraries)
+    m.top.serverTask.observeField("found", "onFound")
+    m.top.serverTask.observeField("marked", "onMarked")
+    m.top.serverTask.observeField("changes", "onChanges")
+    m.top.serverTask.observeField("suggestions", "onSuggestions")
+    if m.top.details.words = ""
+        showSuggestions()
+    else
+        ' Said on the home screen
+        m.keyboard.text = m.top.details.words
+        m.keyboard.textEditBox.cursorPosition = len(m.keyboard.text)
+    end if
+end sub
+
+sub showPills(libraries as object)
+    m.libraries = libraries
+    m.pills.buttons = libraries
+end sub
+
+' For somebody who was here before the home screen had loaded
+sub onMenu(event as object)
+    answer = event.getData()
+    if isForThisVisit(answer) then showPills(answer.libraries)
+end sub
+
+sub showSuggestions()
+    m.shownWords = ""
+    if isValid(m.suggestions)
+        showRows(m.suggestions)
+    else
+        showNothing(tr("Search for films, shows, episodes, collections and people."))
+        ' They're nearly always here before anybody could have read it
+        m.message.visible = false
+        m.hintTime.control = "start"
+        ask("loadSuggestions", { profileId: m.profile.id, needsMenu: m.libraries.count() = 0 })
+    end if
+end sub
+
+sub showHint()
+    m.message.visible = true
+end sub
+
+sub onSuggestions(event as object)
+    answer = event.getData()
+    if not isForThisVisit(answer) then return
+    ' Nothing usually means the server didn't answer, so they're asked for again next time
+    if answer.rows.getChildCount() = 0
+        showHint()
+        return
+    end if
+    m.suggestions = answer.rows
+    if typed() = "" then showRows(answer.rows)
+end sub
+
+sub showRows(content as object)
+    theme.write(m.message, "")
+    m.rows@.showRows(content)
+end sub
+
+sub onVisibleChange()
+    setBusy(false)
+    ' Roku only listens for one keyboard at a time, and the settings have their own
+    m.keyboard.textEditBox.voiceEnabled = m.top.visible
+    if not m.top.visible then return
+    if typed() <> m.shownWords or (typed() = "" and not isValid(m.suggestions))
+        lookUp()
+    else if typed() <> "" and m.seenChanges <> m.top.serverTask.changes
+        ' Something was watched or marked since, and the tiles still have their old ticks. The suggestions stay as they are,
+        ' because asking again would bring other titles
+        askFor(typed())
+    end if
+end sub
+
+' Somebody can be back here before the last thing they changed on another page has been saved. A mark made here shows already
+sub onChanges()
+    if not m.top.visible or isValid(m.marking) or typed() = "" or typed() <> m.shownWords then return
+    if m.seenChanges <> m.top.serverTask.changes then askFor(typed())
+end sub
+
+function typed() as string
+    return m.keyboard.text.trim()
+end function
+
+sub onTyped()
+    m.pause.control = "stop"
+    m.pause.control = "start"
+end sub
+
+sub lookUp()
+    if typed() = ""
+        setBusy(false)
+        showSuggestions()
+    else if typed() <> m.shownWords
+        setBusy(true)
+        askFor(typed())
+    else
+        ' Back to the words that are on show, before the other ones were found
+        setBusy(false)
+    end if
+end sub
+
+sub askFor(words as string)
+    m.askedAt = m.top.serverTask.changes
+    ask("lookUp", { profileId: m.profile.id, words: words })
+end sub
+
+sub onFound(event as object)
+    showFound(event.getData())
+end sub
+
+sub onRowsStill()
+    if not m.rows.isMoving and isValid(m.lateFound) then showFound(m.lateFound)
+end sub
+
+sub showFound(answer as object)
+    m.lateFound = invalid
+    if not isForThisVisit(answer) or answer.words <> typed() then return
+    setBusy(false)
+    ' True for the words already on show, asked for again to get fresh ticks
+    isSame = answer.words = m.shownWords
+    if isValid(answer.problem)
+        if answer.problem = SignInProblem.ENDED
+            openScreen("ProfilesScreen", { problem: answer.problem, profile: m.profile })
+        else if not isSame
+            ' Failing to get them again leaves the results already here
+            m.shownWords = ""
+            showNothing(tr("The server didn't answer. Check that it's on, then try again."))
+        end if
+        return
+    end if
+    if isSame and m.rows.isMoving
+        m.lateFound = answer
+        return
+    end if
+
+    m.shownWords = answer.words
+    m.seenChanges = m.askedAt
+    if answer.rows.getChildCount() = 0
+        showNothing(theme.fillIn(tr("Nothing found for “{0}”."), answer.words))
+    else if isSame
+        showAgain(answer.rows)
+    else
+        showRows(answer.rows)
+    end if
+    ' Somebody can speak on the home screen before it has loaded. The library buttons come along with the suggestions
+    if m.libraries.count() = 0 and not isValid(m.suggestions) then ask("loadSuggestions", { profileId: m.profile.id, needsMenu: true })
+end sub
+
+' The same titles with other ticks, so the focus goes back to where it was
+sub showAgain(content as object)
+    place = m.rows.rowItemFocused
+    showRows(content)
+    ' A row can have gone in the meantime
+    isStillThere = place.count() = 2 and isValid(content.getChild(place[0])?.getChild(place[1]))
+    if isStillThere and place[0] + place[1] > 0 then m.rows.jumpToRowItem = place
+end sub
+
+sub showNothing(words as string)
+    ' Somebody can speak with the remote on a tile that's about to go
+    if m.rows.isInFocusChain() then m.keyboard.setFocus(true)
+    m.rows@.showRows(createObject("roSGNode", "ContentNode"))
+    theme.write(m.message, words)
+    m.hintTime.control = "stop"
+    showHint()
+    m.audioGuide.say(words, false, true)
+end sub
+
+sub focusFirst()
+    m.keyboard.setFocus(true)
+end sub
+
+sub onPillPressed(event as object)
+    for each library in m.libraries
+        if library.id = event.getData() then openLibrary(library)
+    end for
+end sub
+
+sub onTilePressed(event as object)
+    openTile(event.getData())
+end sub
+
+sub onTileHeld(event as object)
+    markTile(event.getData())
+end sub
+
+sub onMarked(event as object)
+    settleMark(event.getData())
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+    isTyping = m.keyboard.isInFocusChain()
+    if key = "options"
+        openScreen("SettingsScreen", { profile: m.profile })
+    else if key = "right" and isTyping and typed() <> "" and m.rows.hasRows
+        m.rows.setFocus(true)
+    else if key = "right" and isTyping and m.pills.buttons.count() > 0
+        m.pills.setFocus(true)
+    else if key = "right" and isTyping and m.rows.hasRows
+        m.rows.setFocus(true)
+    else if key = "left" and not isTyping
+        m.keyboard.setFocus(true)
+    else if key = "up" and m.rows.hasFocus() and m.pills.buttons.count() > 0
+        m.pills.setFocus(true)
+    else if key = "down" and m.pills.hasFocus() and m.rows.hasRows
+        m.rows.setFocus(true)
+    else
+        return keyboards.takeKey(m.keyboard, key)
+    end if
+    return true
+end function

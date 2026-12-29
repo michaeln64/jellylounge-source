@@ -1,0 +1,15 @@
+import "pkg:/source/isValid.bs"
+
+' Opens what a tile stands for: everything in a row, a network's shows, or a title's own page. A tile with only a
+' message on it opens nothing. For screens that have m.profile.
+sub openTile(tile as object)
+    if isValid(tile.opens)
+        details = { profile: m.profile, title: tile.title }
+        details.append(tile.opens.details)
+        openScreen(tile.opens.screen, details)
+    else if isText(tile.studios)
+        openScreen("BrowseScreen", { profile: m.profile, title: tile.title, studios: tile.studios })
+    else if tile.id <> ""
+        openScreen("TitleScreen", { profile: m.profile, id: tile.id, kind: tile.kind, title: tile.title })
+    end if
+end sub

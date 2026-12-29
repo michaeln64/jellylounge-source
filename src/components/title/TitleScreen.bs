@@ -1,0 +1,456 @@
+import "pkg:/components/shared/markTile.bs"
+import "pkg:/components/shared/openTile.bs"
+import "pkg:/components/title/titleSeasons.bs"
+import "pkg:/components/title/titleWords.bs"
+import "pkg:/source/api/signInProblem.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/facts.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const INFO_BOTTOM = 690
+' People and collections are about their titles, so those start higher up
+const INFO_BOTTOM_OF_LIST = 500
+const BUTTONS_DOWN = 38
+' How far one press goes through an open text
+const READ_STEP = 300
+' The gap above the buttons and the buttons themselves. The rows start one more BUTTONS_DOWN under that
+const ACTIONS_HEIGHT = 122
+' From the foot of the words to the seasons, and to the rows on a page that has seasons
+const SEASONS_DOWN = 142
+const ROWS_UNDER_SEASONS = 210
+' Milliseconds
+const MARK_BOUNCE = 500
+
+sub init()
+    m.look = theme.builtIn()
+    for each id in ["above", "backdrop", "photo", "info", "logo", "name", "subtitle", "facts", "overview", "credits", "more", "actions", "seasons", "notice", "rows", "slide", "slideTo", "scroll", "scrollWords", "scrollRows", "appear", "entrance"]
+        m[id] = m.top.findNode(id)
+    end for
+    sizes = m.look.textSizes
+    colors = m.look.colors
+    theme.styleText(m.name, sizes.display, colors.text, Weight.LIGHT)
+    ' Its size changes with the words, so this one isn't shared
+    m.name.font = theme.fontOf(sizes.display, Weight.LIGHT)
+    theme.styleText(m.subtitle, sizes.heading, colors.text, Weight.MEDIUM)
+    theme.styleText(m.overview, sizes.body, colors.softText)
+    m.audioGuide = createObject("roAudioGuide")
+
+    m.starHint = m.top.findNode("starHint")
+    m.starHint.words = tr("Home")
+    m.hasEverything = false
+    m.hasPlayed = false
+    ' Whether an answer is still owed. A covered page never gets it
+    m.isTopOwed = false
+    m.areRowsOwed = false
+    m.sinceMarked = createObject("roTimespan")
+    m.isMarking = false
+    m.isShown = false
+    m.hasTitle = false
+    m.isLogoLate = false
+    m.slideTarget = 0
+    m.veil = 0
+    ' About the description once "Read more" has opened it: whether it's open, how much taller it is, and how far it has been
+    ' scrolled, in pixels
+    m.isOpen = false
+    m.grown = 0
+    m.read = 0
+    m.hasSeasons = false
+    m.lateRows = invalid
+    m.lateSeason = invalid
+    ' The season whose episodes are still on their way, or ""
+    m.wantedSeason = ""
+
+    m.logo.observeField("loadStatus", "onLogoLoaded")
+    m.entrance.observeField("isOpen", "onEntrance")
+    m.backdrop.observeField("isIn", "onPartIn")
+    m.photo.observeField("loadStatus", "onPartIn")
+    m.rows.observeField("arePicturesIn", "onPartIn")
+    m.overview.observeField("isTextEllipsized", "onWordsDrawn")
+    m.more.observeField("pressed", "onMorePressed")
+    m.actions.observeField("pressed", "onAction")
+    m.seasons.observeField("pressed", "onSeasonPressed")
+    m.seasons.observeField("held", "onSeasonHeld")
+    m.rows.observeField("away", "onRowMove")
+    m.rows.observeField("isMoving", "onRowsStill")
+    m.rows.observeField("focusedChild", "slideRows")
+    m.rows.observeField("focusedChild", "nameStar")
+    m.rows.observeField("rowItemFocused", "nameStar")
+    m.rows.observeField("content", "nameStar")
+    m.rows.observeField("pressedTile", "onTilePressed")
+    m.rows.observeField("heldTile", "onTileHeld")
+    m.notice.observeField("retry", "load")
+end sub
+
+sub onDetailsChange()
+    m.profile = m.top.details.profile
+    ' An episode's page moves on to the next one once it has been watched
+    m.id = m.top.details.id
+    m.top.serverTask.observeField("title", "onTitle")
+    m.top.serverTask.observeField("titleRows", "onTitleRows")
+    m.top.serverTask.observeField("season", "onSeason")
+    m.top.serverTask.observeField("marked", "onMarked")
+    m.top.serverTask.observeField("changes", "onChanges")
+    placeEverything()
+    showInfo({ name: m.top.details.title, subtitle: "", facts: media.newFacts([]), overview: "", credits: [] })
+    load()
+end sub
+
+sub placeEverything()
+    side = m.look.margins.side
+    m.bottom = INFO_BOTTOM
+    kind = m.top.details.kind
+    if kind = "Person" or kind = "BoxSet"
+        m.bottom = INFO_BOTTOM_OF_LIST
+        m.overview.maxLines = 3
+        if kind = "BoxSet" then m.overview.maxLines = 2
+    end if
+    m.info.translation = [side, m.bottom]
+    m.notice.translation = [side, m.bottom + BUTTONS_DOWN]
+    placeButtons()
+    if kind <> "Person" then return
+
+    size = m.look.personPhoto[0]
+    m.photo.update({ size: size, person: m.top.details.title, visible: true, translation: [side, m.bottom - size] })
+    m.info.translation = [side + size + 48, m.bottom]
+    ' Their words reach further over the picture
+    m.veil = 0.65
+    m.backdrop.veil = m.veil
+end sub
+
+sub placeButtons()
+    side = m.look.margins.side
+    m.actions.translation = [side, m.bottom + m.grown + BUTTONS_DOWN]
+    m.seasons.translation = [side, m.bottom + m.grown + SEASONS_DOWN]
+end sub
+
+sub load()
+    m.notice.words = ""
+    if not m.hasEverything then setBusy(true)
+    ' Watching or marking a film changes nothing in the rows under it. A show has episodes to tick
+    isTopOnly = m.hasEverything and (m.hasPlayed or m.isMarking) and m.top.details.kind = "Movie"
+    played = ""
+    if m.hasPlayed then played = lastPlayed()
+    askForTitle(isTopOnly, played)
+end sub
+
+' The player can have gone on to other episodes by itself. Empty when nothing got as far as playing
+function lastPlayed() as string
+    report = m.top.serverTask.report
+    if m.top.details.kind = "Movie" or not isValid(report) or report.sentAt < m.playedAt then return ""
+    return report.itemId
+end function
+
+sub askForTitle(isTopOnly as boolean, played = "" as string)
+    m.askedAt = m.top.serverTask.changes
+    m.isTopOwed = true
+    if not isTopOnly then m.areRowsOwed = true
+    seasonId = m.seasons.chosen
+    if m.wantedSeason <> "" then seasonId = m.wantedSeason
+    ask("loadTitle", { profileId: m.profile.id, id: m.id, kind: m.top.details.kind, seasonId: seasonId, isTopOnly: isTopOnly, lastPlayed: played })
+end sub
+
+sub onVisibleChange()
+    setBusy(false)
+    m.isMarking = false
+    m.wantedSeason = ""
+    ' A covered page never gets the answer it's still owed, so it asks again on the way back
+    if not m.top.visible and (m.isTopOwed or m.areRowsOwed) then m.askedAt = -1
+    if m.top.visible and (not m.hasEverything or m.askedAt <> m.top.serverTask.changes) then load()
+end sub
+
+' Somebody can be back here before the last thing they changed on another page has been saved. The marks made here ask for
+' the page themselves, and an answer that's still owed comes after the save
+sub onChanges()
+    if not m.top.visible or not m.hasEverything or m.isTopOwed or m.areRowsOwed then return
+    if m.isMarking or isValid(m.marking) or isValid(m.markingSeason) then return
+    if m.askedAt <> m.top.serverTask.changes then load()
+end sub
+
+sub onTitle(event as object)
+    answer = event.getData()
+    if not isForThisVisit(answer) then return
+    setBusy(false)
+    ' hasPlayed is kept until an answer comes, so that a covered page asking again still says what was played. A failed answer ends it too,
+    ' or every later load would act as if somebody had just watched something
+    m.hasPlayed = false
+    if isValid(answer.problem)
+        m.isMarking = false
+        showProblem(answer.problem)
+        return
+    end if
+
+    m.isTopOwed = false
+    isAnother = answer.id <> m.id
+    m.id = answer.id
+    ' The words were another episode's
+    if isAnother and m.isOpen
+        onMorePressed()
+        ' Drawing the new ones shows the button again if they're too long
+        showMore(false)
+    end if
+    showInfo(answer.info)
+    ' Only once every picture has its address. Setting one runs onPartIn, and a picture that has none yet looks like one
+    ' that isn't coming
+    if not m.hasTitle
+        m.hasTitle = true
+        m.entrance@.waitFor(["logo", "photo", "backdrop", "rows"])
+    end if
+    onPartIn()
+    m.showId = answer.showId
+    m.playId = answer.playId
+    m.titleActions = answer.actions
+    if m.hasSeasons and answer.seasons.count() > 1 and not isValid(m.markingSeason) then m.seasons.buttons = answer.seasons
+    focused = m.actions.focusedId
+    showActions()
+    if m.isMarking
+        m.isMarking = false
+        ' Marking can take "Start over" away, so the buttons after it aren't where they were
+        if focused = "watched" or focused = "unwatched"
+            ' The tick's id is one of these two
+            m.actions@.focusOn("watched")
+            m.actions@.focusOn("unwatched")
+        else
+            m.actions@.focusOn(focused)
+        end if
+    end if
+    if isAnother or not m.hasEverything then speak(answer.info)
+    if isWaitingForFocus() then focusFirst()
+end sub
+
+function lowTop() as float
+    foot = m.bottom + m.grown - m.read
+    if m.hasSeasons then return foot + ROWS_UNDER_SEASONS
+    if m.actions.visible then return foot + BUTTONS_DOWN + ACTIONS_HEIGHT
+    return foot + BUTTONS_DOWN
+end function
+
+sub placeRows()
+    m.rows.lowTop = lowTop()
+end sub
+
+sub showActions()
+    m.actions.buttons = m.titleActions
+    m.actions.visible = m.titleActions.count() > 0
+    placeRows()
+    if isWaitingForFocus() then focusFirst()
+end sub
+
+sub showProblem(problem as string)
+    appear()
+    if problem = SignInProblem.ENDED
+        openScreen("ProfilesScreen", { problem: problem, profile: m.profile })
+        return
+    end if
+    if m.hasEverything then return
+    m.notice.canRetry = true
+    m.notice.words = tr("This didn't open. The server may be busy, or the title may not be there any more.")
+    m.notice.setFocus(true)
+end sub
+
+' Everything comes up together, so that nothing changes in front of somebody's eyes
+sub onPartIn()
+    if hasEnded(m.logo) then m.entrance@.hasCome("logo")
+    if hasEnded(m.photo) then m.entrance@.hasCome("photo")
+    if m.backdrop.isIn then m.entrance@.hasCome("backdrop")
+    if m.rows.arePicturesIn then m.entrance@.hasCome("rows")
+end sub
+
+function hasEnded(picture as object) as boolean
+    return picture.uri = "" or picture.loadStatus = "ready" or picture.loadStatus = "failed"
+end function
+
+sub onEntrance()
+    if m.entrance.isOpen then appear()
+end sub
+
+sub appear()
+    if m.isShown then return
+    m.isShown = true
+    ' From here on the name stays if the logo hasn't arrived. A page that only has a problem to show hasn't asked for one yet
+    m.isLogoLate = m.hasTitle and m.logo.loadStatus <> "ready"
+    m.backdrop.isHeld = false
+    m.rows@.comeUp("")
+    if m.slideTarget = 0
+        m.appear.control = "start"
+    else
+        ' The rows are already over this part
+        onRowMove()
+    end if
+    m.top.isReady = true
+end sub
+
+sub speak(info as object)
+    m.audioGuide.say(`${info.name}. ${info.subtitle}. ${media.spoken(info.facts)}. ${info.overview}`, true, true)
+end sub
+
+sub onTitleRows(event as object)
+    showTitleRows(event.getData())
+end sub
+
+sub onRowsStill()
+    if m.rows.isMoving then return
+    if isValid(m.lateRows) then showTitleRows(m.lateRows)
+    if isValid(m.lateSeason) then showSeason(m.lateSeason)
+end sub
+
+sub showTitleRows(answer as object)
+    if not isForThisVisit(answer) then return
+    m.lateRows = invalid
+    if m.hasEverything and m.rows.isMoving
+        m.lateRows = answer
+        return
+    end if
+    m.hasSeasons = answer.seasons.count() > 1
+    m.seasons.visible = m.hasSeasons
+    if m.hasSeasons
+        m.seasons.buttons = answer.seasons
+        m.seasons.chosen = answer.seasonId
+        ' Somebody can be on their way to another season
+        if not m.seasons.hasFocus() then m.seasons@.focusOn(answer.seasonId)
+    end if
+
+    place = [0, answer.startAt]
+    ' Empty when nobody has been to the rows yet
+    if m.hasEverything and not answer.hasReachedEpisode and m.rows.rowItemFocused.count() = 2 then place = m.rows.rowItemFocused
+    m.hasEverything = true
+    placeRows()
+    ' The seasons are heading enough for their episodes
+    m.rows.isFirstBare = m.hasSeasons
+    m.rows@.showRows(answer.rows)
+    m.areRowsOwed = false
+    if place[0] + place[1] > 0 and isStillThere(place) then m.rows.jumpToRowItem = place
+    ' Rows that have gone can't keep the focus, as no arrow leads away from them
+    if m.rows.isInFocusChain() and not m.rows.hasRows then focusFirst()
+    if isWaitingForFocus() then focusFirst()
+end sub
+
+' A row can come back shorter, or not at all when the server didn't answer
+function isStillThere(place as object) as boolean
+    return isValid(m.rows.content?.getChild(place[0])?.getChild(place[1]))
+end function
+
+' A page without buttons waits for its rows
+sub focusFirst()
+    ' A link to a season is for choosing an episode
+    isPicking = m.top.details?.isPicking = true and (m.rows.hasRows or not m.hasEverything)
+    if isPicking
+        if m.rows.hasRows then m.rows.setFocus(true)
+    else if m.actions.visible and isValid(m.actions.buttons)
+        m.actions.setFocus(true)
+    else if m.rows.hasRows
+        m.rows.setFocus(true)
+    else if m.more.visible and m.hasEverything
+        m.more.setFocus(true)
+    end if
+end sub
+
+' Under the buttons there's only room for the top of the first row
+sub slideRows()
+    ' Behind a pop-up the page stays as it is
+    if not m.top.isInFocusChain() then return
+    target = 0
+    if m.rows.isInFocusChain() and (m.actions.visible or m.isOpen) then target = 1
+    if target = m.slideTarget then return
+    m.slideTarget = target
+    m.slideTo.keyValue = [m.rows.slid, target]
+    m.slide.control = "start"
+end sub
+
+sub onRowMove()
+    if m.isShown then m.above.opacity = 1 - m.rows.away
+    m.backdrop.veil = m.veil + (1 - m.veil) * m.rows.away
+end sub
+
+sub onAction(event as object)
+    if isPressTooSoon() then return
+    action = event.getData()
+    if action = "watched" or action = "unwatched"
+        ' The second of two quick presses would ask for the same again, or undo the mark if the server has answered already
+        if m.isMarking or m.sinceMarked.totalMilliseconds() < MARK_BOUNCE then return
+        m.sinceMarked.mark()
+        m.isMarking = true
+        ask("markWatched", { profileId: m.profile.id, id: m.playId, isWatched: action = "watched" })
+    else if action = "show"
+        openScreen("TitleScreen", { profile: m.profile, id: m.showId, kind: "Series", title: m.showName })
+    else
+        details = { id: m.playId }
+        if action = "startOver" then details.start = 0
+        play(details)
+    end if
+end sub
+
+sub play(details as object)
+    details.profile = m.profile
+    ' The server hears how far they got before it's asked for this page again
+    m.askedAt = -1
+    m.hasPlayed = true
+    m.playedAt = upTime(0)
+    openScreen("PlayerScreen", details)
+end sub
+
+sub onMarked(event as object)
+    answer = event.getData()
+    isSeason = settleSeason(answer)
+    isTile = not isSeason and settleMark(answer)
+    if not isForThisVisit(answer)
+        ' They left the page and came back before this was saved
+        onChanges()
+        return
+    end if
+    if isSeason then return
+    ' The rows stay as they are, and another episode may be the next one to play
+    if isTile
+        if answer.isSaved then askForTitle(true)
+        return
+    end if
+    if answer.isSaved
+        load()
+    else if m.isMarking
+        m.isMarking = false
+        sayNotSaved()
+    end if
+end sub
+
+sub onTilePressed(event as object)
+    tile = event.getData()
+    if tile.plays = true
+        play({ id: tile.id })
+    else if tile.id <> m.id
+        openTile(tile)
+    end if
+end sub
+
+sub onTileHeld(event as object)
+    markTile(event.getData())
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press then return false
+    if key = "options" and isValid(episodeToRead())
+        readMore(episodeToRead())
+        return true
+    end if
+    if m.more.hasFocus() and m.isOpen
+        if key = "down" and readOn(READ_STEP) then return true
+        if key = "up" and readOn(-READ_STEP) then return true
+    end if
+
+    order = []
+    if m.more.visible then order.push(m.more)
+    if m.actions.visible then order.push(m.actions)
+    if m.seasons.visible and isValid(m.seasons.buttons) then order.push(m.seasons)
+    if m.rows.hasRows then order.push(m.rows)
+
+    for i = 0 to order.count() - 1
+        if order[i].hasFocus()
+            target = invalid
+            if key = "up" and i > 0 then target = order[i - 1]
+            if key = "down" and i < order.count() - 1 then target = order[i + 1]
+            if not isValid(target) then return false
+            target.setFocus(true)
+            return true
+        end if
+    end for
+    return false
+end function

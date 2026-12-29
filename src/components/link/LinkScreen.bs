@@ -1,0 +1,25 @@
+import "pkg:/source/isValid.bs"
+
+' Opened with { profile, link }
+sub onDetailsChange()
+    m.profile = m.top.details.profile
+    m.top.serverTask.observeField("linkTarget", "onTarget")
+    setBusy(true)
+    ask("followLink", { profileId: m.profile.id, id: m.top.details.link.id, kind: m.top.details.link.kind })
+end sub
+
+sub onTarget(event as object)
+    target = event.getData()
+    if not isForThisVisit(target) then return
+    setBusy(false)
+    if isValid(target.problem)
+        ' The page Home opens for the same trouble. AppScene keeps the link for when they're back in
+        openScreen("ProfilesScreen", { problem: target.problem, profile: m.profile })
+    else if isValid(target.opens)
+        details = { profile: m.profile }
+        details.append(target.opens.details)
+        openScreen(target.opens.screen, details)
+    else
+        m.top.hasFailed = true
+    end if
+end sub

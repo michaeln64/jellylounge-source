@@ -1,0 +1,278 @@
+import "pkg:/components/shared/dialogs.bs"
+import "pkg:/source/api/signInProblem.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/settings/profiles.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+const PEOPLE_GAP = 52
+const PIN_TOP = 850
+
+sub init()
+    look = theme.builtIn()
+    m.column = m.top.findNode("column")
+    m.peoplePage = m.top.findNode("peoplePage")
+    m.question = m.top.findNode("question")
+    m.people = m.top.findNode("people")
+    theme.styleText(m.question, look.textSizes.title, look.colors.text, Weight.LIGHT)
+    theme.write(m.question, theme.capitals(tr("Who's watching?")))
+    m.starHint = m.top.findNode("starHint")
+    m.pinPanel = m.top.findNode("pinPanel")
+    m.pinPanel.translation = [960, PIN_TOP]
+    m.pinPanel.isSmall = true
+    m.pinPanel.observeField("typed", "onPinTyped")
+    m.pinPanel.observeField("pressed", "onPinButton")
+    m.isAfresh = false
+    m.isEditing = false
+    m.oldServer = ""
+    m.people.gap = PEOPLE_GAP
+    m.people.observeField("pressed", "onPersonPressed")
+end sub
+
+sub onDetailsChange()
+    m.top.serverTask.observeField("signInProblem", "onSignInProblem")
+    m.top.serverTask.observeField("profiles", "onProfiles")
+    showPeople()
+    if isValid(m.top.details.openNow) then openProfile(m.top.details.openNow)
+    if isValid(m.top.details.problem) then showProblem(m.top.details)
+end sub
+
+' While the app starts, it finds out which addresses work. Pictures that haven't come yet are then asked for there
+sub onProfiles()
+    if m.oldServer <> "" then openAtNewAddress()
+    if m.peoplePage.visible and not m.people.arePicturesIn then m.people.buttons = peopleButtons()
+end sub
+
+' They changed the address because the old one didn't work, so the next thing they want is their home screen
+sub openAtNewAddress()
+    for each profile in m.top.serverTask.profiles
+        if profile.id = m.profile.id and profile.server <> m.oldServer
+            m.oldServer = ""
+            m.isAfresh = true
+            openProfile(profile.id)
+            return
+        end if
+    end for
+end sub
+
+function peopleButtons() as object
+    buttons = []
+    for each profile in m.top.serverTask.profiles
+        buttons.push({ id: profile.id, title: profile.userName, note: noteFor(profile), pictures: profile.pictures })
+    end for
+    return buttons
+end function
+
+sub showPeople()
+    look = theme.builtIn()
+    buttons = peopleButtons()
+    m.people.buttons = buttons
+    showHints()
+
+    ' In the middle, unless there are too many to fit
+    left = (1920 - buttons.count() * (look.tileSizes.person[0] + PEOPLE_GAP) + PEOPLE_GAP) / 2
+    if left < look.margins.side then left = look.margins.side
+    m.people.translation = [left, 446]
+
+    m.column.visible = false
+    m.pinPanel.visible = false
+    m.people.chosen = ""
+    m.peoplePage.visible = true
+    m.audioGuide.say(tr("Who's watching?"), false, true)
+    if m.top.isInFocusChain() then focusPeople()
+end sub
+
+' The row speaks its button as soon as it has the focus, so it only gets the focus when it has one. The last person
+' can have just been removed
+sub focusPeople()
+    if m.people.buttons.count() > 0 then m.people.setFocus(true)
+end sub
+
+sub showHints()
+    words = ""
+    if hasRoom() then words = tr("Add User")
+    m.starHint.update({ words: words, replayWords: tr("Edit profile"), visible: true })
+end sub
+
+function hasRoom() as boolean
+    return m.top.serverTask.profiles.count() < settings.MOST_PEOPLE
+end function
+
+function noteFor(profile as object) as string
+    notes = []
+    if profile.isChildLocked
+        notes.push(tr("Child lock"))
+    else if profile.hasPin
+        notes.push(tr("PIN"))
+    end if
+    if serverNote(profile) <> "" then notes.push(serverNote(profile))
+    return notes.join(" • ")
+end function
+
+' Which server somebody's on only matters when there's more than one
+function serverNote(profile as object) as string
+    for each other in m.top.serverTask.profiles
+        if other.server <> profile.server then return profile.serverName
+    end for
+    return ""
+end function
+
+sub onFocusedChildChange()
+    if not m.top.hasFocus() then return
+    if m.pinPanel.visible
+        m.pinPanel.setFocus(true)
+    else if m.peoplePage.visible
+        focusPeople()
+    else
+        m.buttonList.setFocus(true)
+    end if
+end sub
+
+sub onBusyChange()
+    m.buttonList.isPaused = m.top.isBusy
+    m.people.isPaused = m.top.isBusy
+end sub
+
+sub onPersonPressed(event as object)
+    if isPressTooSoon() then return
+    choosePerson(event.getData(), false)
+end sub
+
+' Editing opens their account page, with their home screen under it
+sub choosePerson(id as string, isEditing as boolean)
+    m.oldServer = ""
+    m.isAfresh = false
+    m.isEditing = isEditing
+    openProfile(id)
+end sub
+
+sub onButtonPressed(event as object)
+    button = event.getData()
+    if button = "people"
+        showPeople()
+    else if button = "retry"
+        m.isAfresh = true
+        openProfile(m.profile.id)
+    else if button = "change"
+        m.oldServer = m.profile.server
+        openScreen("AddressScreen", { profileId: m.profile.id, isMain: true })
+    else if button = "remove"
+        setBusy(true)
+        ask("signOut", { profileId: m.profile.id })
+    end if
+end sub
+
+sub openProfile(id as string)
+    found = invalid
+    for each profile in m.top.serverTask.profiles
+        if profile.id = id then found = profile
+    end for
+    ' Somebody can have just been removed, and the replay button asks for whoever has the focus, which can be nobody
+    if not isValid(found) then return
+    m.profile = found
+    if m.profile.asksForPin
+        ' The arrows go under the people
+        if not m.peoplePage.visible then showPeople()
+        words = tr("Use arrows to open the profile")
+        if m.isEditing then words = tr("Use arrows to edit the profile")
+        askForPin(words)
+    else
+        setBusy(true)
+        ask("openProfile", { profileId: id, isAfresh: m.isAfresh, isEditing: m.isEditing })
+    end if
+end sub
+
+sub askForPin(message as string)
+    m.starHint.update({ words: tr("Forgotten PIN"), replayWords: "", visible: true })
+    m.pinPanel.question = { title: m.profile.userName, words: message }
+    m.pinPanel.visible = true
+    m.people.chosen = m.profile.id
+    if m.top.isInFocusChain() then m.pinPanel.setFocus(true)
+end sub
+
+sub onPinTyped(event as object)
+    if m.top.isBusy then return
+    setBusy(true)
+    ask("openProfile", { profileId: m.profile.id, pin: event.getData(), isAfresh: m.isAfresh, isEditing: m.isEditing })
+end sub
+
+sub onPinButton(event as object)
+    ' They've changed their mind, so the answer shouldn't open anything
+    if m.top.isBusy then m.top.serverTask.visit++
+    setBusy(false)
+    m.pinPanel.visible = false
+    m.people.chosen = ""
+    showHints()
+    m.people.setFocus(true)
+    if event.getData() = "options" then signInAgain(m.profile, true)
+end sub
+
+sub onSignInProblem(event as object)
+    problem = event.getData()
+    if isForThisVisit(problem) then showProblem(problem)
+end sub
+
+sub showProblem(problem as object)
+    setBusy(false)
+    m.profile = problem.profile
+    ' The page that found the problem can have opened before their address changed
+    for each profile in m.top.serverTask.profiles
+        if profile.id = m.profile.id then m.profile = profile
+    end for
+    if problem.problem = SignInProblem.ENDED
+        signInAgain(m.profile, false)
+        return
+    else if problem.problem = SignInProblem.WRONG_PIN
+        askForPin(tr("That's not the PIN. Try again."))
+        return
+    else if problem.problem = SignInProblem.TOO_MANY_PINS
+        askForPin(tr("Too many wrong tries. Wait a minute, then try again."))
+        return
+    end if
+
+    m.peoplePage.visible = false
+    m.pinPanel.visible = false
+    m.starHint.visible = false
+    m.column.visible = true
+    words = theme.fillIn(tr("{0} didn't answer. Check that it's on and that this Roku is on the right network."), m.profile.serverName)
+    buttons = [
+        { id: "retry", title: tr("Try again") },
+        { id: "people", title: tr("Choose someone else") }
+    ]
+    ' Nobody's been asked for the PIN yet when child lock is on
+    if not m.profile.isChildLocked
+        buttons.push({ id: "change", title: tr("Change address") })
+        buttons.push({
+            id: "remove",
+            title: theme.fillIn(tr("Remove {0}"), m.profile.userName),
+            askAgain: theme.fillIn(tr("Press again to remove {0}"), m.profile.userName)
+        })
+    end if
+    show(tr("Can't reach your server"), words, buttons)
+    if m.top.isInFocusChain() then m.buttonList.setFocus(true)
+end sub
+
+sub signInAgain(profile as object, hasForgottenPin as boolean)
+    details = {
+        server: { address: profile.serverInUse, name: profile.serverName, signOnName: profile.signOnName },
+        userName: profile.userName
+    }
+    if hasForgottenPin then details.forgottenPinFor = profile.id
+    openScreen("SignInScreen", details)
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press or not m.peoplePage.visible then return false
+    if key = "replay" and m.people.hasFocus()
+        if not m.top.isBusy then choosePerson(m.people.focusedId, true)
+        return true
+    end if
+    if key <> "options" then return false
+    if hasRoom()
+        openScreen("ServerScreen")
+    else
+        words = tr("To add somebody else, first make room: open somebody's home screen, press the star button twice, and choose Remove user.")
+        dialogs.say(theme.fillIn(tr("This Roku has room for {0} people"), `${settings.MOST_PEOPLE}`), words)
+    end if
+    return true
+end function

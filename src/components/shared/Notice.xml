@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Takes the place of something that couldn't be shown, with a way to try again. -->
+<component name="Notice" extends="Group">
+  <script type="text/brighterscript" uri="Notice.bs" />
+  <interface>
+    <field id="words" type="string" onChange="onWordsChange" />
+    <field id="canRetry" type="boolean" onChange="onWordsChange" />
+    <field id="retry" type="string" alwaysNotify="true" />
+  </interface>
+  <children>
+    <Label id="label" width="760" wrap="true" lineSpacing="8" />
+    <ButtonRow id="button" />
+  </children>
+</component>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rows of tiles, each with a heading or a box with its name. A row without a title goes on from the one above it. The first
+     row can sit under a picture, and slides up when focus goes below it. -->
+<component name="TileRows" extends="RowList">
+  <script type="text/brighterscript" uri="TileRows.bs" />
+  <interface>
+    <!-- How far down the first row starts, when there's something above it -->
+    <field id="lowTop" type="float" value="150" onChange="onRowMove" />
+    <!-- From 0 to 1, how far the first row has slid up too. For pages where it starts too low to see all of it -->
+    <field id="slid" type="float" onChange="onRowMove" />
+    <!-- 0 while the first row is in its place, up to 1 when the rows are at the top. Fade what's above with it -->
+    <field id="away" type="float" />
+    <field id="hasRows" type="boolean" />
+    <!-- Off when each row starts with a box that has its name on it -->
+    <field id="hasHeadings" type="boolean" value="true" />
+    <!-- On when something above the first row already says what it is -->
+    <field id="isFirstBare" type="boolean" />
+    <!-- A copy of the tile somebody pressed OK on -->
+    <field id="pressedTile" type="node" alwaysNotify="true" />
+    <!-- The title somebody held OK on -->
+    <field id="heldTile" type="node" alwaysNotify="true" />
+    <!-- New rows stay out of sight until the pictures on the first screen are there. With isHeld, until comeUp is called, once -->
+    <field id="isHeld" type="boolean" />
+    <field id="arePicturesIn" type="boolean" alwaysNotify="true" />
+    <!-- On from the first step somebody takes until the rows are still and the arrow is up. Wait for that before changing them,
+         because rows that change while an arrow is held go back to the start -->
+    <field id="isMoving" type="boolean" />
+    <function name="comeUp" />
+    <function name="showRows" />
+    <function name="returnTo" />
+    <function name="addRows" />
+  </interface>
+  <children>
+    <Timer id="hold" duration="0.1" repeat="true" />
+    <!-- Roku moves its lists quickly and says when. This moves the whole list, more gently -->
+    <Group id="lift" opacity="0" />
+    <Group id="fader" opacity="0" />
+    <Timer id="limit" duration="1" />
+    <!-- Starts again at each step, so it runs out once they've stopped -->
+    <Timer id="still" duration="0.2" />
+    <Animation id="lifting" duration="0.6" easeFunction="outCubic">
+      <FloatFieldInterpolator id="liftTo" key="[0, 1]" fieldToInterp="lift.opacity" />
+    </Animation>
+    <Animation id="appear" duration="0.45" easeFunction="linear">
+      <FloatFieldInterpolator key="[0, 1]" keyValue="[0, 1]" fieldToInterp="fader.opacity" />
+    </Animation>
+  </children>
+</component>

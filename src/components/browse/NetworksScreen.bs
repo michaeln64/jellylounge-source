@@ -1,0 +1,24 @@
+import "pkg:/source/theme/builtInTheme.bs"
+
+' Two of these are as wide as three posters, so the page is laid out the same
+sub init()
+    m.posters.update({ numColumns: 2, numRows: 4, itemSize: theme.builtIn().tileSizes.halfWide })
+end sub
+
+' They're in the order somebody chose for the home screen
+function canSort() as boolean
+    return false
+end function
+
+' There are never more of them than fit in one answer
+sub askForPage(_start as integer, _count as integer)
+    m.askedAt = m.top.serverTask.changes
+    ask("loadNetworks", { profileId: m.profile.id, sort: m.sort })
+end sub
+
+' Watching something doesn't change a network, so the networks are only asked for when the page opens or is tried again
+sub refresh()
+end sub
+
+sub replaceFocused(_tiles as object)
+end sub

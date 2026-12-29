@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What every button in a ButtonRow has. They extend this one, and draw themselves in onButtonChange and draw. -->
+<component name="RowButton" extends="Group">
+  <script type="text/brighterscript" uri="RowButton.bs" />
+  <interface>
+    <field id="button" type="assocarray" onChange="onButtonChange" />
+    <field id="isFocused" type="boolean" onChange="draw" />
+    <field id="isChosen" type="boolean" onChange="draw" />
+    <!-- Each button measures its own words -->
+    <field id="width" type="float" />
+  </interface>
+</component>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The keyboard on the left. On the right the ways to browse, and under them what was found, or
+     suggestions while nothing's typed. -->
+<component name="SearchScreen" extends="Screen">
+  <script type="text/brighterscript" uri="SearchScreen.bs" />
+  <children>
+    <PageGlow />
+    <StarHint id="starHint" />
+    <DynamicMiniKeyboard id="keyboard" />
+    <Poster id="microphone" uri="pkg:/images/icon-mic.png" />
+    <Label id="voiceHint" wrap="true" lineSpacing="6" />
+    <Group id="results">
+      <TileRows id="rows" />
+    </Group>
+    <ButtonRow id="pills" room="1124" />
+    <Label id="message" width="1000" wrap="true" lineSpacing="8" />
+    <Timer id="pause" duration="0.35" />
+    <Timer id="hintTime" duration="1" />
+  </children>
+</component>

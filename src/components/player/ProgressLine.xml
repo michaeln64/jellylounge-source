@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How far a film is, and a way to look for another place in it. -->
+<component name="ProgressLine" extends="Group">
+  <script type="text/brighterscript" uri="ProgressLine.bs" />
+  <interface>
+    <!-- In seconds -->
+    <field id="length" type="integer" onChange="draw" />
+    <field id="position" type="integer" onChange="draw" />
+    <!-- Shows the time and a small picture over the line -->
+    <field id="isScrubbing" type="boolean" onChange="draw" />
+    <!-- -3 to 3 while rewinding or fast-forwarding -->
+    <field id="speed" type="integer" onChange="draw" />
+    <!-- Where the small picture is, as pictureAt says, with the sheets themselves -->
+    <field id="spot" type="assocarray" onChange="placeSheet" />
+    <!-- Takes the number of a sheet of small pictures and its file -->
+    <function name="addSheet" />
+    <!-- For another film -->
+    <function name="clearSheets" />
+  </interface>
+  <children>
+    <Poster id="track" uri="pkg:/images/label.9.png" />
+    <Poster id="done" uri="pkg:/images/label.9.png" />
+    <Poster id="ring" uri="pkg:/images/circle.png" />
+    <Poster id="knob" uri="pkg:/images/circle.png" />
+    <Label id="now" />
+    <Label id="left" horizAlign="right" />
+    <Group id="peek">
+      <Group id="window">
+        <Poster />
+        <Poster />
+      </Group>
+      <Poster id="edge" uri="pkg:/images/ring.9.png" />
+      <Label id="moment" horizAlign="center" />
+    </Group>
+  </children>
+</component>

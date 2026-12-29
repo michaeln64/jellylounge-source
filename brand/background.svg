@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img">
+<title>JellyLounge background</title>
+<defs>
+<radialGradient id="g0" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1.5" gradientTransform="translate(1152.0 1166.4) rotate(-5) scale(1632.0 864.0)"><stop offset="0.000" stop-color="#8c2243" stop-opacity="0.4290"/><stop offset="0.083" stop-color="#8c2243" stop-opacity="0.4118"/><stop offset="0.167" stop-color="#8c2243" stop-opacity="0.3645"/><stop offset="0.250" stop-color="#8c2243" stop-opacity="0.2973"/><stop offset="0.333" stop-color="#8c2243" stop-opacity="0.2235"/><stop offset="0.417" stop-color="#8c2243" stop-opacity="0.1549"/><stop offset="0.500" stop-color="#8c2243" stop-opacity="0.0988"/><stop offset="0.583" stop-color="#8c2243" stop-opacity="0.0579"/><stop offset="0.667" stop-color="#8c2243" stop-opacity="0.0310"/><stop offset="0.750" stop-color="#8c2243" stop-opacity="0.0150"/><stop offset="0.833" stop-color="#8c2243" stop-opacity="0.0064"/><stop offset="0.917" stop-color="#8c2243" stop-opacity="0.0020"/><stop offset="1.000" stop-color="#8c2243" stop-opacity="0.0000"/></radialGradient>
+<radialGradient id="g1" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1.5" gradientTransform="translate(76.8 669.6) rotate(8) scale(1056.0 864.0)"><stop offset="0.000" stop-color="#683974" stop-opacity="0.3025"/><stop offset="0.083" stop-color="#683974" stop-opacity="0.2904"/><stop offset="0.167" stop-color="#683974" stop-opacity="0.2570"/><stop offset="0.250" stop-color="#683974" stop-opacity="0.2096"/><stop offset="0.333" stop-color="#683974" stop-opacity="0.1576"/><stop offset="0.417" stop-color="#683974" stop-opacity="0.1092"/><stop offset="0.500" stop-color="#683974" stop-opacity="0.0696"/><stop offset="0.583" stop-color="#683974" stop-opacity="0.0408"/><stop offset="0.667" stop-color="#683974" stop-opacity="0.0219"/><stop offset="0.750" stop-color="#683974" stop-opacity="0.0106"/><stop offset="0.833" stop-color="#683974" stop-opacity="0.0045"/><stop offset="0.917" stop-color="#683974" stop-opacity="0.0014"/><stop offset="1.000" stop-color="#683974" stop-opacity="0.0000"/></radialGradient>
+</defs>
+<rect width="1920" height="1080" fill="#1e1424"/>
+<rect width="1920" height="1080" fill="url(#g0)"/>
+<rect width="1920" height="1080" fill="url(#g1)"/>
+
+</svg>

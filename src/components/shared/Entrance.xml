@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Holds a page back until everything on the first screen of it is there, so that it all comes up together. -->
+<component name="Entrance" extends="Group">
+  <script type="text/brighterscript" uri="Entrance.bs" />
+  <interface>
+    <!-- Turns on once everything has arrived, or has taken too long -->
+    <field id="isOpen" type="boolean" />
+    <!-- Turns on once it has all faded in. Anything that takes the Roku long to make should wait for that -->
+    <field id="isSettled" type="boolean" />
+    <!-- How long to wait at most -->
+    <field id="seconds" type="time" alias="limit.duration" />
+    <function name="waitFor" />
+    <function name="hasCome" />
+  </interface>
+  <children>
+    <!-- Longer than that, and seeing something is better than seeing it all at once -->
+    <Timer id="limit" duration="1" />
+    <Timer id="fading" duration="0.5" />
+  </children>
+</component>

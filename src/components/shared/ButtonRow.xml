@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Buttons side by side: a title's actions, ways to browse, or tabs to choose between. -->
+<component name="ButtonRow" extends="Group">
+  <script type="text/brighterscript" uri="ButtonRow.bs" />
+  <interface>
+    <!-- The component each button is: PillButton, TabButton or ActionButton -->
+    <field id="kind" type="string" value="PillButton" />
+    <!-- [{ id, title }], and for an ActionButton what it says it needs. New buttons keep the focus where it was -->
+    <field id="buttons" type="array" onChange="onButtonsChange" />
+    <!-- The id of the tab that's in use -->
+    <field id="chosen" type="string" onChange="draw" />
+    <field id="gap" type="integer" value="12" />
+    <!-- Longer rows than this scroll -->
+    <field id="room" type="integer" value="1728" />
+    <!-- Ignores presses while an answer is on its way -->
+    <field id="isPaused" type="boolean" />
+    <!-- The id of the button that has the focus, or gets it next -->
+    <field id="focusedId" type="string" />
+    <!-- The id of the button somebody pressed -->
+    <field id="pressed" type="string" alwaysNotify="true" />
+    <!-- On for buttons that do something else when OK is held. The others act as soon as OK goes down -->
+    <field id="canHold" type="boolean" />
+    <field id="held" type="string" alwaysNotify="true" />
+    <!-- For buttons with a picture: on once they all have theirs, or won't get one -->
+    <field id="arePicturesIn" type="boolean" value="true" />
+    <function name="focusOn" />
+  </interface>
+  <children>
+    <Group id="strip" />
+    <Timer id="hold" duration="0.1" repeat="true" />
+    <Timer id="again" />
+  </children>
+</component>

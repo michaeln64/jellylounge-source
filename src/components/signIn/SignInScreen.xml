@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The code to sign in with, as a number and as a picture to scan. Star swaps it for a keyboard: a name, then a password.
+     The words and buttons of a TextScreen show instead when there's no code to use or signing in didn't work. -->
+<component name="SignInScreen" extends="TextScreen">
+  <script type="text/brighterscript" uri="SignInScreen.bs" />
+  <children>
+    <Group id="codePage">
+      <Label id="codeHeading" />
+      <LayoutGroup id="typeIt" translation="[0, 280]" itemSpacings="[40, 16, 40]">
+        <MultiStyleLabel id="howToType" width="720" wrap="true" lineSpacing="10" />
+        <Label id="digitsName" />
+        <Poster id="digitsBox" uri="pkg:/images/pill-list.9.png" width="420" height="120">
+          <Label id="digits" width="420" height="120" horizAlign="center" vertAlign="center" />
+        </Poster>
+        <Label id="notEncrypted" />
+      </LayoutGroup>
+      <Rectangle id="line" width="2" height="560" translation="[960, 280]" />
+      <Group id="scanIt" translation="[1040, 280]">
+        <Label id="orScan" width="784" />
+        <Poster id="qrCard" uri="pkg:/images/panel.9.png" width="440" height="440" translation="[0, 80]" />
+        <Poster id="qrPicture" width="440" height="440" loadDisplayMode="noScale" translation="[0, 80]" />
+        <Label id="howToScan" width="312" height="440" vertAlign="center" wrap="true" lineSpacing="8" translation="[472, 80]" />
+      </Group>
+    </Group>
+    <TypingPanel id="typing" visible="false" />
+    <StarHint id="starHint" />
+  </children>
+</component>

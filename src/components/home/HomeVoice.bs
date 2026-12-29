@@ -1,0 +1,29 @@
+sub init()
+    ' Roku only listens for a text box that's being drawn, so it's here with all but one pixel cut off
+    m.top.clippingRect = [0, 0, 1, 1]
+    m.box = m.top.findNode("box")
+    m.box.voiceEntryType = "generic"
+    m.pause = m.top.findNode("pause")
+    m.box.observeField("text", "onHeard")
+    m.box.observeField("isDictating", "onHeard")
+    m.pause.observeField("fire", "giveWords")
+end sub
+
+sub onListeningChange()
+    m.pause.control = "stop"
+    m.box.text = ""
+    ' Roku only listens for one text box at a time, and other pages have their own
+    m.box.voiceEnabled = m.top.isListening
+end sub
+
+' The words can come in parts, so they're only given once no more follow
+sub onHeard()
+    m.pause.control = "stop"
+    if m.top.isListening and not m.box.isDictating and m.box.text.trim() <> "" then m.pause.control = "start"
+end sub
+
+sub giveWords()
+    words = m.box.text.trim()
+    m.box.text = ""
+    m.top.said = words
+end sub

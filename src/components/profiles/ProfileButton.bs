@@ -1,0 +1,41 @@
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/theme/text.bs"
+
+sub init()
+    m.look = theme.builtIn()
+    for each id in ["photo", "ring", "name", "note"]
+        m[id] = m.top.findNode(id)
+    end for
+    size = m.look.tileSizes.person[0]
+    m.top.width = size
+    m.photo.size = size
+    for each part in [m.photo, m.ring]
+        part.scaleRotateCenter = [size / 2, size / 2]
+    end for
+    m.ring.update({ width: size, height: size, blendColor: m.look.colors.highlight })
+    theme.styleText(m.name, m.look.textSizes.body, m.look.colors.softText, Weight.MEDIUM)
+    theme.styleText(m.note, m.look.textSizes.label, m.look.colors.secondaryText)
+    m.name.update({ width: size, translation: [0, size + 22] })
+    m.note.update({ width: size, translation: [0, size + 62] })
+end sub
+
+sub onButtonChange()
+    button = m.top.button
+    m.photo.person = button.title
+    theme.write(m.name, button.title)
+    theme.write(m.note, button.note)
+    m.photo.uris = button.pictures
+    draw()
+end sub
+
+' The chosen one is whose PIN is being asked for
+sub draw()
+    isLit = m.top.isFocused or m.top.isChosen
+    m.ring.visible = isLit
+    size = 1
+    if isLit then size = 1.06
+    m.photo.scale = [size, size]
+    m.ring.scale = [size, size]
+    m.name.color = m.look.colors.secondaryText
+    if isLit then m.name.color = m.look.colors.text
+end sub

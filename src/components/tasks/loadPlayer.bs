@@ -1,0 +1,251 @@
+import "pkg:/components/tasks/tileContent.bs"
+import "pkg:/source/api/items.bs"
+import "pkg:/source/api/send.bs"
+import "pkg:/source/api/signInProblem.bs"
+import "pkg:/source/isValid.bs"
+import "pkg:/source/media/facts.bs"
+import "pkg:/source/media/pictures.bs"
+import "pkg:/source/playback/device.bs"
+import "pkg:/source/playback/legacyAudio.bs"
+import "pkg:/source/playback/reports.bs"
+import "pkg:/source/playback/skips.bs"
+import "pkg:/source/playback/stream.bs"
+import "pkg:/source/playback/tracks.bs"
+import "pkg:/source/theme/builtInTheme.bs"
+import "pkg:/source/titlePage/requests.bs"
+
+' The player reports every 10 seconds, set by the report Timer in PlayerScreen.xml. A progress report that has waited longer
+' than that has been overtaken by the next one
+const PROGRESS_SECONDS = 10
+
+' Finds out how to play a title, and then which episode comes after it and what can be skipped.
+sub loadPlayer(request as object)
+    m.lastPlayer = formatJson(request)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    connection = connectionOf(profile)
+
+    found = findStream(connection, profile, request)
+    if hasMovedOn(request) then return
+    ' The chapters and the length in ticks are for the skips below. No screen reads them, and big numbers can get lost on the
+    ' way to one
+    about = found.about
+    found.delete("about")
+    found.visit = request.visit
+    m.top.player = found
+    if isValid(found.problem) then return
+
+    following = invalid
+    if api.isId(found.showId) then following = episodeAfter(connection, found, profile.userId)
+    ' Not a list of titles, so child lock has nothing to look at here
+    segments = playback.segmentsIn(sendPaths(connection, [`/MediaSegments/${found.id}`])[0])
+    if hasMovedOn(request) then return
+    m.top.playerExtras = { visit: request.visit, id: found.id, following: following, skips: playback.skipsOf(playback.partsOf(segments, about), isValid(following)) }
+end sub
+
+function findStream(connection as object, profile as object, request as object) as object
+    ' This goes through child lock, so what it keeps out can't be played either
+    answer = getAll(connection, [titlePage.itemPath(request.id, profile.userId)])[0]
+    if answer.status = 401 then return { problem: SignInProblem.ENDED }
+    item = answer.json
+    source = item?.MediaSources?[0]
+    if answer.status <> 200 or not api.isId(item?.Id) or not isText(source?.Id) then return { problem: SignInProblem.UNREACHABLE }
+
+    device = createObject("roDeviceInfo")
+    offered = playback.tracksOf(source)
+    choice = chooseTracks(connection, profile, item, source, offered, request, device)
+    if hasMovedOn(request) then return { problem: SignInProblem.UNREACHABLE }
+    choice.sourceId = source.Id
+    choice.isConverted = request.isConverted = true
+    choice.drawn = playback.NO_TRACK
+    if playback.withIndex(offered.subtitles, choice.subtitles)?.isPicture = true then choice.drawn = choice.subtitles
+    isLegacy = playback.isLegacyAudioOn()
+    if not isValid(m.deviceProfile) or m.isProfileLegacy <> isLegacy
+        m.deviceProfile = playback.deviceProfile(playback.abilitiesOf(device, isLegacy))
+        m.isProfileLegacy = isLegacy
+    end if
+    path = api.withQuery(`/Items/${item.Id}/PlaybackInfo`, { userId: profile.userId })
+    body = playback.infoRequest(profile.userId, m.deviceProfile, choice)
+    info = api.sendAll([{ method: "POST", url: connection.server + path, connection: connection, body: body }], LIST_SECONDS, hasLeft)[0]
+    played = info.json?.MediaSources?[0]
+    sessionId = textOrNothing(info.json?.PlaySessionId)
+    if info.status <> 200 or not isValid(played) then return { problem: SignInProblem.UNREACHABLE }
+    stream = playback.streamOf(played, item.Id, sessionId, connection)
+    if not isValid(stream) then return { problem: SignInProblem.UNREACHABLE }
+
+    tracks = playback.tracksOf(played, item.Id)
+    if not choice.isConverted and stream.method = PlayMethod.DIRECT and stream.format = "mkv" and tracks.subtitles.count() > 0
+        if not playback.startsAsMkv(api.firstBytes(connection, stream.url, 16))
+            request.isConverted = true
+            return findStream(connection, profile, request)
+        end if
+    end if
+    ' What somebody picks from the list is what they get
+    toTry = [choice.subtitles]
+    if not isValid(request.subtitles) then toTry = playback.subtitlesToTry(tracks.subtitles, choice.subtitles)
+    if isValid(request.subtitlesToTry) then toTry = request.subtitlesToTry
+    startAt = request.start
+    if not isValid(startAt) then startAt = playback.resumeAt(item)
+    ' After this the tracks have a url in place of their path, and the list for Roku is made from those
+    subtitles = shownSubtitles(tracks.subtitles, connection.server)
+    title = textOrNothing(item.Name)
+    under = media.yearOf(item)
+    if item.Type = "Episode" and isText(item.SeriesName)
+        title = item.SeriesName
+        under = media.episodeName(item)
+    end if
+    return {
+        id: item.Id,
+        title: title,
+        under: under,
+        showId: textOrNothing(item.SeriesId),
+        sourceId: source.Id,
+        sessionId: sessionId,
+        method: stream.method,
+        startAt: startAt,
+        length: playback.lengthOf(item),
+        audio: tracks.audio,
+        subtitles: subtitles,
+        audioIndex: choice.audio,
+        subtitleIndex: choice.subtitles,
+        subtitlesToTry: toTry,
+        sheets: playback.sheetsOf(item, source.Id),
+        about: { RunTimeTicks: item.RunTimeTicks, Chapters: item.Chapters },
+        content: contentFor(connection, stream, playback.listedWords(stream, choice.subtitles, subtitles, request.isFileUnread = true), title, startAt)
+    }
+end function
+
+function chooseTracks(connection as object, profile as object, item as object, source as object, tracks as object, request as object, device as object) as object
+    choice = { audio: request.audio, subtitles: request.subtitles }
+    if not isValid(choice.audio)
+        about = item
+        ' Only a show knows which country it's from
+        if profile.audio = SoundWish.ORIGINAL and api.isId(item.SeriesId)
+            show = getAll(connection, [titlePage.itemPath(item.SeriesId, profile.userId)])[0].json
+            if isValid(show) then about = show
+        end if
+        choice.audio = playback.audioToStart(tracks.audio, source, profile.audio, about)
+    end if
+    if not isValid(choice.subtitles)
+        wishes = {
+            subtitles: profile.subtitles,
+            areAlwaysOn: profile.subtitlesAlways = "on",
+            isRokuShowing: device.getCaptionsMode() = "On",
+            rokuLanguage: device.getPreferredCaptionLanguage(),
+            accountLanguage: "",
+            screenLanguage: left(device.getCurrentLocale(), 2)
+        }
+        heard = playback.withIndex(tracks.audio, choice.audio)
+        spoken = textOrNothing(heard?.language)
+        ' Most of the time there's no need to ask
+        if wishes.subtitles = SubtitleWish.SERVER and playback.isStray(playback.withIndex(tracks.subtitles, source.DefaultSubtitleStreamIndex), wishes, spoken)
+            account = sendPaths(connection, ["/Users/Me"])[0].json
+            wishes.accountLanguage = textOrNothing(account?.Configuration?.SubtitleLanguagePreference)
+        end if
+        choice.subtitles = playback.subtitlesToStart(tracks.subtitles, source, wishes, spoken)
+    end if
+    return choice
+end function
+
+' Screens tell subtitles apart by their address, as Roku's player does
+function shownSubtitles(tracks as object, server as string) as object
+    for each track in tracks
+        track.url = playback.onServer(track.path, server)
+        track.delete("path")
+    end for
+    return tracks
+end function
+
+function contentFor(connection as object, stream as object, listed as object, title as string, startAt as integer) as object
+    content = createObject("roSGNode", "ContentNode")
+    content.update({
+        title: title,
+        url: stream.url,
+        streamFormat: stream.format,
+        playStart: startAt,
+        subtitleTracks: listed,
+        httpCertificatesFile: "common:/certs/ca-bundle.crt",
+        httpHeaders: [`Authorization:${api.authorizationFor(stream.url, connection)}`]
+    }, true)
+    return content
+end function
+
+function itemAfter(connection as object, showId as string, id as string, userId as string) as dynamic
+    path = api.withQuery(`/Shows/${showId}/Episodes`, { userId: userId, startItemId: id, limit: 2, isMissing: "false", fields: "Overview" })
+    return api.readItems(getAll(connection, [path])[0])[1]
+end function
+
+function episodeAfter(connection as object, playing as object, userId as string) as dynamic
+    episode = itemAfter(connection, playing.showId, playing.id, userId)
+    if not isValid(episode) or not api.isId(episode.Id) then return invalid
+    picture = media.widePicture(episode)
+    uri = ""
+    if isValid(picture) then uri = api.pictureUrl(connection.server, picture, theme.builtIn().tileSizes.wide)
+    return { id: episode.Id, title: episode.Name, number: media.episodeNumber(episode), length: media.lengthOf(episode), overview: textOrNothing(episode.Overview), picture: uri }
+end function
+
+' Only the sheets somebody is near are kept, because they're big. Each is handed over as soon as it's here
+sub loadSheets(request as object)
+    profile = savedProfile(request.profileId)
+    if not isValid(profile) then return
+    if not isValid(m.sheetFiles) then m.sheetFiles = {}
+    wanted = {}
+    for each sheet in request.sheets
+        wanted[sheetFile(request, sheet)] = true
+    end for
+    for each file in m.sheetFiles.keys()
+        if not isValid(wanted[file]) then forgetSheet(file)
+    end for
+    for each sheet in request.sheets
+        ' A held arrow can be past this one before it's its turn. A server that doesn't give one won't give the next either, and
+        ' everything else has to wait for that
+        if isSheetWanted(request.id, sheet) and not loadSheet(profile, request, sheet) then return
+    end for
+end sub
+
+function loadSheet(profile as object, request as object, sheet as integer) as boolean
+    file = sheetFile(request, sheet)
+    if not isValid(m.sheetFiles[file])
+        m.sheetFiles[file] = true
+        path = api.withQuery(`/Videos/${request.id}/Trickplay/${request.width}/${sheet}.jpg`, { mediaSourceId: request.sourceId })
+        if not api.saveFile(connectionOf(profile), path, file, isSheetInTheWay)
+            forgetSheet(file)
+            file = ""
+        end if
+    end if
+    m.top.sheet = { visit: request.visit, id: request.id, sheet: sheet, file: file }
+    return file <> ""
+end function
+
+' The film itself comes before its small pictures
+function isSheetInTheWay() as boolean
+    return hasLeft() or formatJson(m.top.loadPlayer) <> m.lastPlayer
+end function
+
+function isSheetWanted(id as string, sheet as integer) as boolean
+    latest = m.top.loadSheets
+    if latest.id <> id then return false
+    for each one in latest.sheets
+        if one = sheet then return true
+    end for
+    return false
+end function
+
+function sheetFile(request as object, sheet as integer) as string
+    return `tmp:/sheet-${request.id}-${sheet}.jpg`
+end function
+
+sub forgetSheet(file as string)
+    deleteFile(file)
+    m.sheetFiles.delete(file)
+end sub
+
+sub sendReport(report as object)
+    ' While a server hangs, these would wait in line and hold up everything after them. The next one says the same and more
+    if report.kind = ReportKind.PROGRESS and upTime(0) - report.sentAt > PROGRESS_SECONDS then return
+    profile = savedProfile(report.profileId)
+    if not isValid(profile) then return
+    api.postJson(connectionOf(profile), playback.reportPath(report.kind), playback.reportBody(report))
+    ' How far somebody is shows on nearly every page
+    if report.kind = ReportKind.STOPPED then m.top.changes++
+end sub
